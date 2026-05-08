@@ -1,0 +1,14 @@
+hardware:
+  camera:
+    address: "localhost:11111"
+    device_number: 0
+  focuser:
+    address: "localhost:11112"
+    device_number: 0
+    
+autoexposure:
+  exposure_min: 0.001      
+  exposure_max: 2.0
+  target_percentile: 90
+  target_fraction: 0.5
+  max_iterations: 10

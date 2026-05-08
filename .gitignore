@@ -21,3 +21,4 @@ build/
 # Test cache
 .pytest_cache/
 .coverage
+coverage.xml
