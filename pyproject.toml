@@ -21,3 +21,7 @@ dev = [
 testpaths = ["tests"]
 pythonpath = [".", "tests"]
 addopts = "--cov=control --cov-report=term-missing --cov-report=xml"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["control*", "hardware*", "imaging*", "processing*", "utils*"]

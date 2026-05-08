@@ -1,0 +1,174 @@
+from hardware.camera import CameraController
+import numpy as np
+import time
+import logging
+import cv2 
+
+logger = logging.getLogger('shared_logger')
+
+class AutoFocus:
+    """
+    Automatically determines the optimal focuser position for planetary imaging.
+
+    Uses a two-phase approach:
+        1. Direction test: measures sharpness at the starting position and in
+           both directions to determine which way to move. If neither direction
+           improves sharpness, the step size is halved and the test repeated.
+        2. Hill climbing: moves in the determined direction until sharpness
+           decreases, then reverses and halves the step size. Repeats until
+           the step size falls below min_step_size.
+
+    Sharpness is estimated using the variance of the Laplacian.
+    """
+    
+    def __init__(self, camera: CameraController, focuser, exposure: float = 0.5, n_frames: int = 3, min_step_size: int = 1, start_pos: int = None, initial_step_size: int = None):
+        """
+        Initialize the AutoFocus controller.
+
+        Args:
+            camera:             Connected CameraController instance.
+            focuser:            Connected FocuserController instance.
+            exposure:           Exposure time in seconds used for each
+                                captured frame (default: 0.5).
+            n_frames:           Number of frames averaged per sharpness
+                                measurement to reduce atmospheric noise
+                                (default: 3).
+            min_step_size:      Convergence threshold in focuser steps.
+                                Hill climbing stops when step size drops
+                                below this value (default: 1).
+            start_pos:          Initial focuser position in steps. Defaults
+                                to the midpoint of the focuser range.
+            initial_step_size:  Starting step size for direction test and
+                                hill climbing. Defaults to 25% of the
+                                focuser's maximum step range.
+        """
+        self.camera = camera
+        self.focuser = focuser
+        self.exposure = exposure
+        self.n_frames = n_frames
+        self.min_step_size = min_step_size
+        self.initial_step_size = initial_step_size or focuser.max_step // 4
+        self.start_pos = start_pos or self.focuser.max_step // 2
+        
+
+    def measure_sharpness(self, position: int) -> float:
+        """
+        Move the focuser to a position and measure image sharpness.
+
+        Captures n_frames frames and returns the mean sharpness to reduce
+        the effect of atmospheric seeing and sensor noise.
+
+        Args:
+            position:   Target focuser position in steps.
+
+        Returns:
+            Mean sharpness metric across n_frames frames.
+        """
+        self.focuser.move_to(position)
+        return np.mean([self._sharpness_metric(self.camera.capture(self.exposure)) for _ in range(self.n_frames)])
+    
+    def _sharpness_metric(self, frame: np.ndarray) -> float:
+        """
+        Compute the sharpness of a single frame using Laplacian variance.
+
+        The variance of the Laplacian responds strongly to high-frequency
+        content (edges, fine detail) and is near zero for blurred images,
+        making it well suited as a focus metric.
+
+        Args:
+            frame:  Captured image as a 2D numpy array.
+
+        Returns:
+            Variance of the Laplacian of the frame. Higher is sharper.
+        """
+        return cv2.Laplacian(frame, cv2.CV_64F).var()
+
+    def _direction_test(self, position: int, step_size: int = None, sharpness_center: float = None) -> int:
+        """
+        Determine the direction of improving sharpness from a given position.
+
+        Measures sharpness at position-step_size, position, and
+        position+step_size. If neither neighbour is sharper, halves the
+        step size and retests recursively until convergence.
+
+        Args:
+            position:           Current focuser position.
+            step_size:          Step size for the test. Defaults to
+                                initial_step_size.
+            sharpness_center:   Pre-computed sharpness at position, to
+                                avoid redundant measurements across
+                                recursive calls.
+
+        Returns:
+            +1 if sharpness improves in the positive direction,
+            -1 if it improves in the negative direction,
+             0 if step_size < min_step_size (converged).
+        """
+        step_size = step_size or self.initial_step_size
+        if step_size < self.min_step_size:
+            return 0  # Converged
+        
+        if sharpness_center is None:
+            sharpness_center = self.measure_sharpness(position)
+        sharpness_up = self.measure_sharpness(position + step_size)
+        sharpness_down = self.measure_sharpness(position - step_size)
+
+        if sharpness_up > sharpness_center and sharpness_up > sharpness_down:
+            return 1  # Move up
+        elif sharpness_down > sharpness_center and sharpness_down > sharpness_up:
+            return -1  # Move down
+        else:
+            return self._direction_test(position, step_size // 2, sharpness_center)  # Reduce step size and test again
+        
+    def hill_climb(self, start_pos: int, step_size: int = None) -> tuple:
+        """
+        Find the sharpest focuser position via adaptive hill climbing.
+
+        Moves in the direction determined by _direction_test. When sharpness
+        decreases, reverses direction and halves the step size for finer
+        search. Stops when step_size falls below min_step_size.
+
+        Args:
+            start_pos:  Starting focuser position in steps.
+            step_size:  Initial step size. Defaults to initial_step_size.
+
+        Returns:
+            Tuple of (optimal_position, sharpness) where optimal_position
+            is the focuser position in steps and sharpness is the
+            corresponding sharpness metric value.
+        """
+        step_size = step_size or self.initial_step_size
+        last_sharpness = self.measure_sharpness(start_pos)
+        direction = self._direction_test(start_pos, step_size, last_sharpness)
+
+        while step_size >= self.min_step_size:
+            new_pos = int(np.clip(start_pos + direction * step_size, 0, self.focuser.max_step))
+            new_sharpness = self.measure_sharpness(new_pos)
+            if last_sharpness < new_sharpness: # Sharpness improved, keep going in the same direction
+                start_pos = new_pos
+                last_sharpness = new_sharpness
+            else: # Sharpness did not improve, reverse direction and reduce step size
+                direction *= -1  # Reverse direction
+                step_size //= 2  # Reduce step size for finer search
+        return start_pos, last_sharpness
+            
+        
+    def run(self):
+        """
+        Run the full auto-focus routine.
+
+        Moves the focuser to start_pos, performs a direction test, then
+        runs hill climbing until convergence. Logs total duration and
+        the resulting position and sharpness metric.
+
+        Returns:
+            Optimal focuser position.
+        """
+        start = time.time()
+        logger.info('Starting auto-focus routine...')
+        
+        optimal_position, optimal_sharpness = self.hill_climb(self.start_pos, self.initial_step_size)
+        logger.info(f'Auto-focus done in {time.time() - start:.2f}s → optimal position: {optimal_position}, sharpness: {optimal_sharpness:.2f}')
+        
+        return optimal_position
+        

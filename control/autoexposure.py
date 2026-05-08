@@ -5,8 +5,6 @@ import logging
 
 logger = logging.getLogger('shared_logger')
 
-
-
 class AutoExposure:
     """
     Automatically determines the optimal camera exposure time for planetary imaging.
