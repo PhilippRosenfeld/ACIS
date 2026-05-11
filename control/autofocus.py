@@ -1,8 +1,9 @@
 from hardware.camera import CameraController
+from hardware.focuser import FocuserController 
 import numpy as np
 import time
 import logging
-import cv2 
+import cv2
 
 logger = logging.getLogger('shared_logger')
 
@@ -21,7 +22,7 @@ class AutoFocus:
     Sharpness is estimated using the variance of the Laplacian.
     """
     
-    def __init__(self, camera: CameraController, focuser, exposure: float = 0.5, n_frames: int = 3, min_step_size: int = 1, start_pos: int = None, initial_step_size: int = None):
+    def __init__(self, camera: CameraController, focuser: FocuserController, exposure: float = 0.5, n_frames: int = 3, min_step_size: int = 1, start_pos: int = None, initial_step_size: int = None):
         """
         Initialize the AutoFocus controller.
 
@@ -31,7 +32,7 @@ class AutoFocus:
             exposure:           Exposure time in seconds used for each
                                 captured frame (default: 0.5).
             n_frames:           Number of frames averaged per sharpness
-                                measurement to reduce atmospheric noise
+                                measurement to reduce noise
                                 (default: 3).
             min_step_size:      Convergence threshold in focuser steps.
                                 Hill climbing stops when step size drops

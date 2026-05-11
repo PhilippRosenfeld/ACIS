@@ -1,8 +1,11 @@
 import logging
+from control.autofocus import AutoFocus
 from hardware.camera import CameraController
 from hardware.focuser import FocuserController
 from control.autoexposure import AutoExposure
 from utils.configManager import load_config
+from hardware.ascomConnection import ascomConnection
+
 
 
 def setup_logger():
@@ -24,20 +27,22 @@ if __name__ == '__main__':
     logger = setup_logger()
     logger.info("Application started")
     
+    ascom = ascomConnection()
+    ascom.connectTelescope()
+    ascom.connectCamera()
+    ascom.connectFocuser()
+    
     cfg = load_config()
     
-    camera = CameraController()
-    camera.connect(address=cfg['hardware']['camera']['address'])
-
-    focuser = FocuserController()
-    focuser.connect(address=cfg['hardware']['focuser']['address'])
+    camera = CameraController(ascom.camera)
+    focuser = FocuserController(ascom.focuser)
 
     logger.info(f"Focuser position: {focuser.position}")
 
-    ae = AutoExposure(
-        camera,
-        exposure_min=cfg['autoexposure']['exposure_min'],
-        exposure_max=cfg['autoexposure']['exposure_max'],
-    )
+    ae = AutoExposure(camera)
+    af = AutoFocus(camera, focuser)
+
     ae.run()
     logger.info(f"Exposure set to: {ae.current_exposure:.4f}s")
+    af.run()
+    logger.info(f"Final focuser position: {focuser.position}")
