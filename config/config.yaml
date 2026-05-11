@@ -1,4 +1,7 @@
 hardware:
+  telescope:
+    address: "localhost:11111"
+    device_number: 0
   camera:
     address: "localhost:11111"
     device_number: 0
@@ -12,3 +15,9 @@ autoexposure:
   target_percentile: 90
   target_fraction: 0.5
   max_iterations: 10
+
+stationInformation:
+  location:
+    latitude: 48.18192
+    longitude: 16.39654
+    altitude: 200

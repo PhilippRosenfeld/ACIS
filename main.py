@@ -7,7 +7,6 @@ from utils.configManager import load_config
 from hardware.ascomConnection import ascomConnection
 
 
-
 def setup_logger():
     logger = logging.getLogger('shared_logger')
     logger.setLevel(logging.DEBUG)
