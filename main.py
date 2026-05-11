@@ -31,8 +31,6 @@ if __name__ == '__main__':
     ascom.connectCamera()
     ascom.connectFocuser()
     
-    cfg = load_config()
-    
     camera = CameraController(ascom.camera)
     focuser = FocuserController(ascom.focuser)
 
