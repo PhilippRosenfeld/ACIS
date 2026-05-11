@@ -26,7 +26,7 @@ class MockFocusCamera:
         self.focus_width = focus_width
         self.focuser= focuser
 
-    def capture(self) -> np.ndarray:
+    def capture(self, exposure_s: float) -> np.ndarray:
         current_pos = self.focuser.get_position()
         sharpness = np.exp(-0.5 * ((current_pos - self.optimal_focus) / self.focus_width) ** 2)
         

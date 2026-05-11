@@ -107,31 +107,6 @@ class AutoExposure:
         new_exposure = self.current_exposure * (target / current_brightness)
         return max(self.exposure_min, min(new_exposure, self.exposure_max))
 
-    def run(self, max_iterations: int = 10):
-        """
-        Run the full auto-exposure routine.
-
-        First performs a coarse exponential search to find a suitable
-        starting exposure, then iteratively refines it until convergence
-        or max_iterations is reached.
-
-        Args:
-            max_iterations: Maximum number of fine-search iterations
-                            after the coarse search (default: 10).
-        """
-        start = time.time()
-        logger.info('Starting auto-exposure routine...')
-
-        self.current_exposure = self._coarse_search()
-        logger.info(f'Coarse search done in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
-
-        for i in range(max_iterations):
-            frame = self.camera.capture(self.current_exposure)
-            if self.fine_search(frame):
-                logger.info(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
-                return
-            
-        logger.warning(f'Did not converge after {max_iterations} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
 
     def fine_search(self, frame: np.ndarray) -> bool:
         """
@@ -178,3 +153,29 @@ class AutoExposure:
                 return test_exposure
             test_exposure *= 2
         return self.exposure_max
+    
+    def run(self, max_iterations: int = 10):
+        """
+        Run the full auto-exposure routine.
+
+        First performs a coarse exponential search to find a suitable
+        starting exposure, then iteratively refines it until convergence
+        or max_iterations is reached.
+
+        Args:
+            max_iterations: Maximum number of fine-search iterations
+                            after the coarse search (default: 10).
+        """
+        start = time.time()
+        logger.info('Starting auto-exposure routine...')
+
+        self.current_exposure = self._coarse_search()
+        logger.info(f'Coarse search done in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
+
+        for i in range(max_iterations):
+            frame = self.camera.capture(self.current_exposure)
+            if self.fine_search(frame):
+                logger.info(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
+                return
+            
+        logger.warning(f'Did not converge after {max_iterations} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
