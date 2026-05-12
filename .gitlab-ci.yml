@@ -8,11 +8,28 @@ cache:
   paths:
     - .pip-cache/
 
-test:
+test-linux:
   stage: test
-  image: python:3.11
+  tags:
+    - linux
   before_script:
-    - pip install -e ".[dev]"
+    - python3 -m pip install -e ".[dev]"
+  script:
+    - python3 -m pytest tests/ -v
+  artifacts:
+    when: always
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+  coverage: '/TOTAL.*\s+(\d+%)$/'
+
+test-windows:
+  stage: test
+  tags:
+    - windows
+  before_script:
+    - python -m pip install -e ".[dev]"
   script:
     - python -m pytest tests/ -v
   artifacts:
