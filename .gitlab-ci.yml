@@ -13,7 +13,7 @@ test-linux:
   tags:
     - linux
   before_script:
-    - python3 -m pip install -e ".[dev]"
+    - python3 -m pip install -e ".[dev]" --break-system-packages
   script:
     - python3 -m pytest tests/ -v
   artifacts:
