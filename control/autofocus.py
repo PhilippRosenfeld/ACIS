@@ -52,7 +52,7 @@ class AutoFocus:
         self.start_pos = start_pos or self.focuser.max_step // 2
         
 
-    def measure_sharpness(self, position: int) -> float:
+    def measure_sharpness(self, position: int, n_frames: int = None) -> float:
         """
         Move the focuser to a position and measure image sharpness.
 
@@ -61,12 +61,14 @@ class AutoFocus:
 
         Args:
             position:   Target focuser position in steps.
+            n_frames:   Number of frames to average for the measurement.
 
         Returns:
             Mean sharpness metric across n_frames frames.
         """
+        n_frames = n_frames or self.n_frames
         self.focuser.move_to(position)
-        return np.mean([self._sharpness_metric(self.camera.capture(self.exposure)) for _ in range(self.n_frames)])
+        return np.mean([self._sharpness_metric(self.camera.capture(self.exposure)) for _ in range(n_frames)])
     
     def _sharpness_metric(self, frame: np.ndarray) -> float:
         """
@@ -139,19 +141,24 @@ class AutoFocus:
             corresponding sharpness metric value.
         """
         step_size = step_size or self.initial_step_size
-        last_sharpness = self.measure_sharpness(start_pos)
-        direction = self._direction_test(start_pos, step_size, last_sharpness)
+        best_sharpness = self.measure_sharpness(start_pos)
+        best_pos = start_pos
+        direction = self._direction_test(start_pos, step_size, best_sharpness)
 
         while step_size >= self.min_step_size:
-            new_pos = int(np.clip(start_pos + direction * step_size, 0, self.focuser.max_step))
-            new_sharpness = self.measure_sharpness(new_pos)
-            if last_sharpness < new_sharpness: # Sharpness improved, keep going in the same direction
-                start_pos = new_pos
-                last_sharpness = new_sharpness
+            adaptive_frames = max(self.n_frames, int(self.initial_step_size / step_size) * self.n_frames)
+            adaptive_frames = min(adaptive_frames, self.n_frames * 8)  # Maximum begrenzen
+            
+            new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
+            new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
+            if new_sharpness > best_sharpness: # Sharpness improved, keep going in the same direction
+                best_pos = new_pos
+                best_sharpness = new_sharpness
             else: # Sharpness did not improve, reverse direction and reduce step size
                 direction *= -1  # Reverse direction
                 step_size //= 2  # Reduce step size for finer search
-        return start_pos, last_sharpness
+                
+        return best_pos, best_sharpness
             
         
     def run(self):

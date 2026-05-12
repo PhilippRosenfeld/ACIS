@@ -30,6 +30,18 @@ python main.py
 ```
 Parameters are configured via `config/config.yaml` — no command line arguments needed.
 
+### Key Parameters
+
+**AutoFocus**
+- `initial_step_size` — search range for the first direction test. Should be large enough to span the expected focus range.
+- `min_step_size` — controls when the algorithm stops refining. Smaller values allow finer convergence but require more frames to overcome noise. The achievable accuracy is approximately `initial_step_size / 4`, limited by noise.
+- `n_frames` — number of frames averaged per sharpness measurement. Higher values reduce noise but increase runtime. At fine steps, frames are automatically increased to compensate for lower signal-to-noise.
+
+**AutoExposure**
+- `target_percentile` — which brightness percentile to use as the control signal (default: 90). A high percentile focuses on the bright planet rather than the dark background.
+- `target_fraction` — desired brightness as a fraction of the sensor maximum (default: 0.5).
+- `exposure_min` / `exposure_max` — optional user-defined limits to narrow the search range if the expected exposure is known.
+
 ## Project structure
 hardware/    Alpaca device wrappers (camera, focuser)
 control/     AutoExposure and Autofocus controllers
