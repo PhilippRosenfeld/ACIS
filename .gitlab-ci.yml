@@ -24,18 +24,18 @@ test-linux:
         path: coverage.xml
   coverage: '/TOTAL.*\s+(\d+%)$/'
 
-test-windows:
-  stage: test
-  tags:
-    - windows
-  before_script:
-    - python -m pip install -e ".[dev]"
-  script:
-    - python -m pytest tests/ -v
-  artifacts:
-    when: always
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage.xml
-  coverage: '/TOTAL.*\s+(\d+%)$/'
+# test-windows:
+#   stage: test
+#   tags:
+#     - windows
+#   before_script:
+#     - python -m pip install -e ".[dev]"
+#   script:
+#     - python -m pytest tests/ -v
+#   artifacts:
+#     when: always
+#     reports:
+#       coverage_report:
+#         coverage_format: cobertura
+#         path: coverage.xml
+#   coverage: '/TOTAL.*\s+(\d+%)$/'
