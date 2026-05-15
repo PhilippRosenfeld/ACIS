@@ -130,6 +130,12 @@ class AutoFocus:
         Moves in the direction determined by _direction_test. When sharpness
         decreases, reverses direction and halves the step size for finer
         search. Stops when step_size falls below min_step_size.
+        
+        Frame averaging adapts to step size: as steps get smaller and
+        sharpness differences between positions decrease, more frames are
+        averaged to maintain a reliable signal-to-noise ratio. The number
+        of frames scales as initial_step_size / step_size * n_frames,
+        capped at 8 * n_frames.
 
         Args:
             start_pos:  Starting focuser position in steps.
@@ -147,7 +153,7 @@ class AutoFocus:
 
         while step_size >= self.min_step_size:
             adaptive_frames = max(self.n_frames, int(self.initial_step_size / step_size) * self.n_frames)
-            adaptive_frames = min(adaptive_frames, self.n_frames * 8)  # Maximum begrenzen
+            adaptive_frames = min(adaptive_frames, self.n_frames * 8)
             
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
             new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
@@ -155,8 +161,8 @@ class AutoFocus:
                 best_pos = new_pos
                 best_sharpness = new_sharpness
             else: # Sharpness did not improve, reverse direction and reduce step size
-                direction *= -1  # Reverse direction
-                step_size //= 2  # Reduce step size for finer search
+                direction *= -1
+                step_size //= 2 
                 
         return best_pos, best_sharpness
             

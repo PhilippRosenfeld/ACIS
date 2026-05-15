@@ -10,7 +10,7 @@ hardware:
     device_number: 0
     
 autoexposure:
-  exposure_min: 0.001      
+  exposure_min: 0.001
   exposure_max: 2.0
   target_percentile: 90
   target_fraction: 0.5

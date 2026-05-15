@@ -59,21 +59,3 @@ def test_autofocus_no_noise():
     af = AutoFocus(camera, focuser, n_frames=n_frames, start_pos=1000, exposure=0.1, min_step_size=min_step_size, initial_step_size=5000)
     calc_pos = af.run()
     assert abs(calc_pos - camera.optimal_focus) < min_step_size * 2
-    
-def test_autofocus_no_noise_debug():
-    focuser = MockFocuser()
-    camera = MockFocusCamera(focuser, optimal_focus=6000, focus_width=5000, noise_scale=0)
-    
-    # Manuell testen was _direction_test zurückgibt
-    af = AutoFocus(camera, focuser, n_frames=1, start_pos=1000, 
-                   exposure=0.1, min_step_size=1, initial_step_size=1000)
-    af.run()
-    
-    s_center = af.measure_sharpness(1000)
-    s_up = af.measure_sharpness(6000)
-    s_down = af.measure_sharpness(0)
-    
-    print(f"center(1000): {s_center:.4f}")
-    print(f"up(6000): {s_up:.4f}")  
-    print(f"down(0): {s_down:.4f}")
-    print(f"direction: {af._direction_test(1000, 5000)}")
