@@ -151,6 +151,7 @@ class ImageStacking:
                 output[y0:y1, x0:x1]  += region * mask
                 weights[y0:y1, x0:x1] += mask
 
+        weights = np.where(weights == 0, 1e-10, weights)
         return (output / weights).astype(np.uint16)
     
     
