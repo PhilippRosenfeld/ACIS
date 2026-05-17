@@ -9,6 +9,7 @@ min_step_size = 10
 n_frames = 20
 
 def test_autofocus_converges():
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser)
     
@@ -19,6 +20,7 @@ def test_autofocus_converges():
     
     
 def test_autofocus_from_left():
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser, optimal_focus=7000)
     
@@ -28,6 +30,7 @@ def test_autofocus_from_left():
     assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
 
 def test_autofocus_from_right():
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser, optimal_focus=2000)
     
@@ -37,6 +40,7 @@ def test_autofocus_from_right():
     assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
     
 def test_autofocus_from_optimal():
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser, optimal_focus=5000)
     
@@ -46,7 +50,7 @@ def test_autofocus_from_optimal():
     assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
     
 def test_autofocus_poor_seeing():
-    np.random.seed(42)  # For reproducibility
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser, focus_width=3000)
     
@@ -55,6 +59,7 @@ def test_autofocus_poor_seeing():
     assert abs(calc_pos - camera.optimal_focus) < min_step_size * 25
     
 def test_autofocus_no_noise():
+    np.random.seed(42)
     focuser = MockFocuser()
     camera = MockFocusCamera(focuser, optimal_focus=6000, focus_width=5000, noise_scale=0)
     
