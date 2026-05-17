@@ -4,6 +4,8 @@ import numpy as np
 import time
 import logging
 import cv2
+from utils.metrics import laplacian_variance
+
 
 logger = logging.getLogger('shared_logger')
 
@@ -84,7 +86,7 @@ class AutoFocus:
         Returns:
             Variance of the Laplacian of the frame. Higher is sharper.
         """
-        return cv2.Laplacian(frame, cv2.CV_64F).var()
+        return laplacian_variance(frame)
 
     def _direction_test(self, position: int, step_size: int = None, sharpness_center: float = None) -> int:
         """
