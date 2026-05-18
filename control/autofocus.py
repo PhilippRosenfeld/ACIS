@@ -3,7 +3,6 @@ from hardware.focuser import FocuserController
 import numpy as np
 import time
 import logging
-import cv2
 from utils.metrics import laplacian_variance
 
 

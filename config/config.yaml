@@ -16,6 +16,20 @@ autoexposure:
   target_fraction: 0.5
   max_iterations: 10
 
+autofocus:
+  n_frames: 3
+  min_step_size: 1
+  start_pos: 1000
+  initial_step_size: 100
+
+imagestacking:
+  region_size: 64
+  avg_frames: 5
+  feathering: 1
+
+capture:
+  frames: 50
+
 stationInformation:
   location:
     latitude: 48.18192

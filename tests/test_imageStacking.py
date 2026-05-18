@@ -7,7 +7,7 @@ def test_align():
     base[40:60, 40:60] = 65535
     shifts = [(0, 0), (2, -3), (-4, 5), (1, 1)]
     images = np.array([ndi.shift(base, shift=s) for s in shifts])
-    stacker = ImageStacking(images, region_size=32, averaging_frames=2)
+    stacker = ImageStacking(images, region_size=32, avg_frames=2)
     aligned = stacker.align()
     for img in aligned:
         assert np.allclose(img, base, atol=1000), \
@@ -29,7 +29,7 @@ def test_rank_images_ordering():
     sharp_frame = np.random.randint(0, 65535, (128, 128), dtype=np.uint16)
     blurry_frame = np.full((128, 128), 32768, dtype=np.uint16)
     images = np.array([sharp_frame, blurry_frame])
-    stacker = ImageStacking(images, region_size=32, averaging_frames=1)
+    stacker = ImageStacking(images, region_size=32, avg_frames=1)
     regions = stacker.region_splitting(images)
     best_indices = stacker.rank_images(regions)
     assert np.all(best_indices[0] == 0), "Sharp frame should be ranked first"
@@ -39,7 +39,7 @@ def test_stack_images():
     base[40:60, 40:60] = 65535
     shifts = [(0, 0), (2, -3), (-4, 5), (1, 1)]
     images = np.array([ndi.shift(base, shift=s) for s in shifts])
-    stacker = ImageStacking(images, region_size=32, averaging_frames=2)
+    stacker = ImageStacking(images, region_size=32, avg_frames=2)
     aligned = stacker.align()
     regions = stacker.region_splitting(aligned)
     best_indices = stacker.rank_images(regions)
@@ -50,7 +50,7 @@ def test_stack_images():
     
 def test_process_output_shape():
     images = np.random.randint(0, 65535, (5, 128, 128), dtype=np.uint16)
-    stacker = ImageStacking(images, region_size=32, averaging_frames=2)
+    stacker = ImageStacking(images, region_size=32, avg_frames=2)
     result = stacker.process()
     
     assert result.ndim == 2
@@ -59,7 +59,7 @@ def test_process_output_shape():
 def test_feathering_zero():
     np.random.seed(42)
     images = np.random.randint(0, 65535, (5, 128, 128), dtype=np.uint16)
-    stacker = ImageStacking(images, region_size=32, averaging_frames=2, feathering=0.0)
+    stacker = ImageStacking(images, region_size=32, avg_frames=2, feathering=0.0)
     result = stacker.process()
     
     assert result.shape == (128, 128)
@@ -71,9 +71,9 @@ def test_feathering_nonzero():
     images = np.random.randint(0, 65535, (5, 128, 128), dtype=np.uint16)
     
     stacker_no_feather = ImageStacking(images.copy(), region_size=32,
-                                        averaging_frames=2, feathering=0.0)
+                                        avg_frames=2, feathering=0.0)
     stacker_feather    = ImageStacking(images.copy(), region_size=32,
-                                        averaging_frames=2, feathering=1.0)
+                                        avg_frames=2, feathering=1.0)
     
     result_no  = stacker_no_feather.process()
     result_yes = stacker_feather.process()

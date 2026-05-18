@@ -12,10 +12,10 @@ class ImageStacking:
     and the sharpest frames per region are selected and averaged. Optional
     Hanning-window feathering suppresses seam artifacts at region boundaries.
     """
-    def __init__(self, images: np.ndarray, region_size: int = 64, averaging_frames: int = 5, feathering: float = 0):
+    def __init__(self, images: np.ndarray, region_size: int = 64, avg_frames: int = 5, feathering: float = 1):
         self.images = images
         self.region_size = region_size
-        self.frame_avg = averaging_frames
+        self.frame_avg = avg_frames
         self.feathering = feathering #0 means no feathering, 1 means full feathering, values in between are a blend of the two
 
     def align(self) -> np.ndarray:
@@ -82,14 +82,14 @@ class ImageStacking:
         Rank frames by sharpness for each region and return the best frame indices.
 
         For every region (n_y, n_x), the sharpness of all N frames is evaluated
-        and sorted in descending order. The indices of the top averaging_frames
+        and sorted in descending order. The indices of the top avg_frames
         frames are returned.
 
         Args:
             regions: 5D array (N, n_y, n_x, region_size, region_size).
 
         Returns:
-            Best frame indices as a 3D array (averaging_frames, n_y, n_x).
+            Best frame indices as a 3D array (avg_frames, n_y, n_x).
             Entry [f, j, k] is the frame index of the f-th best frame
             for region (j, k).
         """
@@ -110,7 +110,7 @@ class ImageStacking:
         """
         Assemble the final image by averaging the best frames per region.
 
-        Each region is filled with the mean of its top averaging_frames frames.
+        Each region is filled with the mean of its top avg_frames frames.
         A blending mask controlled by feathering_strength weights each region's
         contribution, suppressing seam artifacts at boundaries.
 
@@ -119,7 +119,7 @@ class ImageStacking:
 
         Args:
             frames:       Aligned frames (N, H, W).
-            best_indices: Best frame indices (averaging_frames, n_y, n_x)
+            best_indices: Best frame indices (avg_frames, n_y, n_x)
                           as returned by rank_images.
 
         Returns:
