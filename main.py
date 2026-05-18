@@ -8,6 +8,7 @@ from utils.configManager import load_config
 from hardware.ascomConnection import ascomConnection
 from astropy.io import fits
 from datetime import datetime, timezone
+from processing.postprocessing import PostProcessing
 
 
 def setup_logger():
@@ -53,7 +54,7 @@ if __name__ == '__main__':
     
     af = AutoFocus(camera=camera, 
                    focuser=focuser, 
-                   exposure_time=optimal_exposure,
+                   exposure=optimal_exposure,
                    n_frames=cfg['autofocus']['n_frames'],
                    min_step_size=cfg['autofocus']['min_step_size'],
                    start_pos=cfg['autofocus']['start_pos'],
@@ -88,4 +89,16 @@ if __name__ == '__main__':
     output_path = f"output_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.fits"
     hdu.writeto(output_path, overwrite=True)
     logger.info(f"Result saved to {output_path}")
+    
+    if cfg['postprocessing']['enable']:
+        logger.info("Starting post-processing")
+        post_processor = PostProcessing()
+        pp_result = post_processor.process(result, cfg)
+        logger.info("Post-processing completed")
+        
+        hdu_processed = fits.PrimaryHDU(pp_result)
+        hdu_processed.header = hdu.header.copy()
+        processed_output_path = f"processed_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}.fits"
+        hdu_processed.writeto(processed_output_path, overwrite=True)
+        logger.info(f"Processed result saved to {processed_output_path}")
     

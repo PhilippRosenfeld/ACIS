@@ -30,6 +30,29 @@ imagestacking:
 capture:
   frames: 50
 
+postprocessing:
+  enable: true
+  denoising:
+    enabled: true
+    method: 'non-local-means'
+    #bilateral parameters
+    bilateral_d: 9
+    bilateral_sigma_color: 0.1
+    bilateral_sigma_space: 9
+    #non-local-means parameters
+    nlm_h: 10
+    nlm_template_window: 7
+    nlm_search_window: 21
+  unsharp_masking:
+    enabled: true
+    strength: 1.5
+    blur_radius: 3
+  wavelet:
+    enabled: true
+    levels: 3
+    weights: [1.5, 1.2, 0.8]
+
+
 stationInformation:
   location:
     latitude: 48.18192

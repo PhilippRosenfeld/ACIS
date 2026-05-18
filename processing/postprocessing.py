@@ -1,0 +1,162 @@
+import numpy as np
+import cv2
+
+class PostProcessing:
+    """
+    Post-processing pipeline for stacked planetary images.
+
+    Applies a configurable sequence of enhancement steps to a stacked
+    image: noise reduction, unsharp masking, and wavelet-based sharpening.
+    Each step can be enabled or disabled independently.
+    """
+    
+    def __init__(self):
+        """
+        Initialize the post-processing pipeline.
+        All parameters are configured via config.yaml
+        under the 'postprocessing' key.
+        """
+        pass
+
+
+    def apply_denoising(self, img, method='bilateral') -> np.ndarray:
+        """
+        Reduce sensor noise while preserving planetary detail.
+
+        Converts the image to float32, applies the selected filter, and
+        returns a uint16 result. Two methods are supported:
+
+        - 'bilateral': Edge-preserving spatial filter. Fast and effective
+          for most seeing conditions.
+        - 'non-local-means': Patch-based denoising. Higher quality but
+          significantly slower; suitable for post-session processing.
+
+        Args:
+            img:    Input image as a 2D uint16 array.
+            method: Denoising algorithm — 'bilateral' or 'non-local-means'
+                    (default: 'bilateral').
+
+        Returns:
+            Denoised image as a 2D uint16 array.
+        """
+        
+        # uint16 → float32 normalisiert auf 0-1
+        img_float = img.astype(np.float32) / 65535.0
+        
+        if(method == 'bilateral'):
+            filtered = cv2.bilateralFilter(img_float, d=9, sigmaColor=0.1, sigmaSpace=9)
+        elif(method == 'non-local-means'):
+            img_8bit = (img_float * 255).astype(np.uint8)
+            filtered = cv2.fastNlMeansDenoising(img_8bit, None, h=10, templateWindowSize=7, searchWindowSize=21)
+            filtered = filtered.astype(np.float32) / 255.0
+        else:
+            return img
+
+        return (filtered * 65535).astype(np.uint16)
+
+    def apply_unsharp_masking(self, img: np.ndarray, strength: float = 1.5, blur_radius: int = 3) -> np.ndarray:
+        """
+        Enhance edge contrast using unsharp masking.
+
+        Computes a blurred version of the image and adds a scaled
+        difference back to the original:
+            sharpened = original + strength × (original − blurred)
+
+        Args:
+            img:         Input image as a 2D uint16 array.
+            strength:    Sharpening intensity. Values > 1 increase
+                         sharpening; typical range 0.5–2.0 (default: 1.5).
+            blur_radius: Radius of the Gaussian blur kernel in pixels.
+                         Larger values affect coarser structures
+                         (default: 3).
+
+        Returns:
+            Sharpened image as a 2D uint16 array, clipped to valid range.
+        """
+        img_float = img.astype(np.float32) / 65535.0
+        
+        blurred = cv2.GaussianBlur(img_float, (blur_radius*2+1, blur_radius*2+1), 0)
+        sharpened = img_float + strength * (img_float - blurred)
+        sharpened = np.clip(sharpened, 0, 1)
+        
+        return (sharpened * 65535).astype(np.uint16)
+
+    def apply_wavelet_sharpening(self, img: np.ndarray, 
+                                levels: int = 3,
+                                weights: list = None) -> np.ndarray:
+        """
+        Selectively sharpen planetary detail using multi-scale decomposition.
+
+        Decomposes the image into frequency planes by iteratively
+        subtracting Gaussian-blurred versions. Each plane captures detail
+        at a specific spatial scale. Planes are recombined with individual
+        weights, allowing fine detail (level 1) to be amplified more
+        strongly than coarse structure (level N).
+
+        Args:
+            img:     Input image as a 2D uint16 array.
+            levels:  Number of decomposition levels. More levels capture
+                     coarser structures (default: 3).
+            weights: Per-level amplification factors, finest level first.
+                     Values > 1 sharpen, < 1 suppress. Defaults to
+                     [1.5, 1.2, 0.8] if not provided.
+
+        Returns:
+            Sharpened image as a 2D uint16 array, clipped to valid range.
+        """
+        if weights is None:
+            weights = [1.5, 1.2, 0.8]
+
+        img_float = img.astype(np.float32) / 65535.0
+        
+        planes = []
+        current = img_float.copy()
+        
+        for i in range(levels):
+            blurred = cv2.GaussianBlur(current, (5, 5), 0)
+            detail = current - blurred
+            planes.append(detail)
+            current = blurred
+        
+        residual = current
+        
+        result = residual.copy()
+        for i, (plane, weight) in enumerate(zip(planes, weights)):
+            result += weight * plane
+        
+        result = np.clip(result, 0, 1)
+        return (result * 65535).astype(np.uint16)
+
+    def process(self, img: np.ndarray, cfg: dict) -> np.ndarray:
+        """
+        Run the full post-processing pipeline on a stacked image.
+
+        Applies enabled steps in sequence: denoising → unsharp masking →
+        wavelet sharpening. Disabled steps are skipped. Each step receives
+        the output of the previous one.
+
+        Args:
+            img: Stacked image as a 2D uint16 array.
+
+        Returns:
+            Post-processed image as a 2D uint16 array.
+        """
+
+        if cfg['denoising']['enabled']:
+            img = self.apply_denoising(
+                img,
+                method=cfg['denoising']['method']
+            )
+        if cfg['unsharp_masking']['enabled']:
+            img = self.apply_unsharp_masking(
+                img,
+                strength=cfg['unsharp_masking']['strength'],
+                blur_radius=cfg['unsharp_masking']['blur_radius']
+            )
+        if cfg['wavelet_sharpening']['enabled']:
+            img = self.apply_wavelet_sharpening(
+                img,
+                levels=cfg['wavelet_sharpening']['levels'],
+                weights=cfg['wavelet_sharpening']['weights']
+            )
+        return img
