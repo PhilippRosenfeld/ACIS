@@ -2,6 +2,7 @@ import numpy as np
 import scipy.ndimage as ndi
 from skimage.registration import phase_cross_correlation
 from utils.metrics import laplacian_variance
+import cv2
 
 
 class ImageStacking:
@@ -22,9 +23,10 @@ class ImageStacking:
         """
         Align all frames to the sharpest frame using phase cross-correlation.
 
-        The sharpest frame is selected as the reference by evaluating the
-        Laplacian variance of each frame. All other frames are shifted to
-        minimise the translational offset relative to the reference.
+        The sharpest frame is selected as reference by Laplacian variance.
+        Translation offsets are measured on a central 50% patch for speed,
+        as seeing shifts affect the whole image uniformly, then applied to
+        the full frame.
 
         Returns:
             Aligned frames as a 3D array (N, H, W).
@@ -32,9 +34,18 @@ class ImageStacking:
         sharpness = [self.__measure_quality(frame) for frame in self.images]
         ref_idx = np.argmax(sharpness)
         
+        H, W = self.images[0].shape
+        y0, y1 = H // 4, 3 * H // 4
+        x0, x1 = W // 4, 3 * W // 4
+        ref_patch = self.images[ref_idx][y0:y1, x0:x1]
+        
         for i in range(len(self.images)):
-            offset, _, _ = phase_cross_correlation(self.images[ref_idx], self.images[i])
+            if i == ref_idx:
+                continue
+            frame_patch = self.images[i][y0:y1, x0:x1]
+            offset, _, _ = phase_cross_correlation(ref_patch, frame_patch)
             self.images[i] = ndi.shift(self.images[i], shift=offset)
+        
         return self.images
     
     def region_splitting(self, frames: np.ndarray) -> np.ndarray:
@@ -81,8 +92,8 @@ class ImageStacking:
         """
         Rank frames by sharpness for each region and return the best frame indices.
 
-        For every region (n_y, n_x), the sharpness of all N frames is evaluated
-        and sorted in descending order. The indices of the top avg_frames
+        Vectorized implementation: computes the Laplacian once per full frame,
+        then computes the variance per region. The indices of the top avg_frames
         frames are returned.
 
         Args:
@@ -94,17 +105,20 @@ class ImageStacking:
             for region (j, k).
         """
         
-        quality_matrix = np.zeros(regions.shape[:3])
-        
-        for i in range(regions.shape[0]):
-            for j in range(regions.shape[1]):
-                for k in range(regions.shape[2]):
-                    quality_matrix[i, j, k] = self.__measure_quality(regions[i, j, k])
-                    
-        ranked_indices = np.argsort(quality_matrix, axis=0)[::-1]
-        best_indices = ranked_indices[:self.frame_avg, :, :]
+        N, n_y, n_x, R, _ = regions.shape
 
-        return best_indices
+        frames_flat = regions.transpose(0, 1, 3, 2, 4).reshape(N, n_y * R, n_x * R)
+
+        laplacian = np.empty_like(frames_flat, dtype=np.float64)
+        for i in range(N):
+            laplacian[i] = cv2.Laplacian(frames_flat[i], cv2.CV_64F)
+
+        lap_regions = laplacian.reshape(N, n_y, R, n_x, R).transpose(0, 1, 3, 2, 4)
+
+        quality_matrix = lap_regions.var(axis=(3, 4))
+
+        ranked_indices = np.argsort(quality_matrix, axis=0)[::-1]
+        return ranked_indices[:self.frame_avg, :, :]
 
     def stack_images(self, frames: np.ndarray, best_indices: np.ndarray) -> np.ndarray:
         """
