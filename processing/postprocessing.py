@@ -54,7 +54,7 @@ class PostProcessing:
 
         return (filtered * 65535).astype(np.uint16)
 
-    def apply_unsharp_masking(self, img: np.ndarray, strength: float = 1.5, blur_radius: int = 3) -> np.ndarray:
+    def apply_unsharp_masking(self, img: np.ndarray, strength: float = 1, blur_radius: int = 3) -> np.ndarray:
         """
         Enhance edge contrast using unsharp masking.
 
@@ -65,7 +65,7 @@ class PostProcessing:
         Args:
             img:         Input image as a 2D uint16 array.
             strength:    Sharpening intensity. Values > 1 increase
-                         sharpening; typical range 0.5–2.0 (default: 1.5).
+                         sharpening; typical range 0.5–2.0 (default: 1).
             blur_radius: Radius of the Gaussian blur kernel in pixels.
                          Larger values affect coarser structures
                          (default: 3).
@@ -81,7 +81,7 @@ class PostProcessing:
         
         return (sharpened * 65535).astype(np.uint16)
 
-    def apply_wavelet_sharpening(self, img: np.ndarray, 
+    def apply_laplacian_pyramid_sharpening(self, img: np.ndarray, 
                                 levels: int = 3,
                                 weights: list = None) -> np.ndarray:
         """
@@ -132,7 +132,7 @@ class PostProcessing:
         Run the full post-processing pipeline on a stacked image.
 
         Applies enabled steps in sequence: denoising → unsharp masking →
-        wavelet sharpening. Disabled steps are skipped. Each step receives
+        laplacian pyramid sharpening. Disabled steps are skipped. Each step receives
         the output of the previous one.
 
         Args:
@@ -153,10 +153,10 @@ class PostProcessing:
                 strength=cfg['unsharp_masking']['strength'],
                 blur_radius=cfg['unsharp_masking']['blur_radius']
             )
-        if cfg['wavelet_sharpening']['enabled']:
-            img = self.apply_wavelet_sharpening(
+        if cfg['laplacian_pyramid_sharpening']['enabled']:
+            img = self.apply_laplacian_pyramid_sharpening(
                 img,
-                levels=cfg['wavelet_sharpening']['levels'],
-                weights=cfg['wavelet_sharpening']['weights']
+                levels=cfg['laplacian_pyramid_sharpening']['levels'],
+                weights=cfg['laplacian_pyramid_sharpening']['weights']
             )
         return img

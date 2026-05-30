@@ -1,12 +1,12 @@
 hardware:
   telescope:
-    address: "localhost:11111"
+    address: "127.0.0.1:11111"
     device_number: 0
   camera:
-    address: "localhost:11111"
+    address: "127.0.0.1:11111"
     device_number: 0
   focuser:
-    address: "localhost:11112"
+    address: "127.0.0.1:11112"
     device_number: 0
     
 autoexposure:
@@ -39,7 +39,7 @@ postprocessing:
     bilateral_d: 9
     bilateral_sigma_color: 0.1
     bilateral_sigma_space: 9
-    #non-local-means parameters
+    #non-local means parameters
     nlm_h: 10
     nlm_template_window: 7
     nlm_search_window: 21
@@ -47,7 +47,7 @@ postprocessing:
     enabled: true
     strength: 1.5
     blur_radius: 3
-  wavelet:
+  laplacian_pyramid:
     enabled: true
     levels: 3
     weights: [1.5, 1.2, 0.8]
