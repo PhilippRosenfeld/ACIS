@@ -44,7 +44,7 @@ class ImageStacking:
                 continue
             frame_patch = self.images[i][y0:y1, x0:x1]
             offset, _, _ = phase_cross_correlation(ref_patch, frame_patch)
-            self.images[i] = ndi.shift(self.images[i], shift=offset)
+            self.images[i] = ndi.shift(self.images[i], shift=offset, order=1) #uses order=1 to use linear, not cubic interpolation for performance reasons
         
         return self.images
     
