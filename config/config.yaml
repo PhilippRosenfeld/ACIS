@@ -11,7 +11,7 @@ hardware:
     
 autoexposure:
   exposure_min: 0.001
-  exposure_max: 2.0
+  exposure_max: 0.1
   target_percentile: 90
   target_fraction: 0.5
   max_iterations: 10
@@ -19,7 +19,7 @@ autoexposure:
 autofocus:
   n_frames: 3
   min_step_size: 1
-  start_pos: 1000
+  start_pos: 5000
   initial_step_size: 100
 
 imagestacking:
@@ -28,7 +28,7 @@ imagestacking:
   feathering: 1
 
 capture:
-  frames: 50
+  frames: 10
 
 postprocessing:
   enable: true

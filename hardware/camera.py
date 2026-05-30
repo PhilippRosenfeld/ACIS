@@ -20,13 +20,18 @@ class CameraController:
         
     def connect(self):
         libraryFilePath = os.getenv('ZWO_ASI_LIB')
+        if not libraryFilePath:
+            libraryFilePath = r"C:\Program Files\ASIStudio\ASICamera2.dll"
+
         asi.init(libraryFilePath)
         self._cam = asi.Camera(0)
         
         props = self._cam.get_camera_property()
         self._height = props['MaxHeight']
         self._width = props['MaxWidth']
-        
+
+        self._cam.set_roi(0, 0, self._width, self._height, 1, asi.ASI_IMG_RAW16)
+
         logger.info(f'Connected to camera: {asi.list_cameras()[0]}')
         
     def disconnectCamera(self):
@@ -52,6 +57,9 @@ class CameraController:
         while self._cam.get_exposure_status() == asi.ASI_EXP_WORKING:
             time.sleep(0.01)
         buf = self._cam.get_data_after_exposure()
+
+        roi = self._cam.get_roi()
+
         return np.frombuffer(buf, dtype=np.uint16).reshape((self._height, self._width))
 
     
