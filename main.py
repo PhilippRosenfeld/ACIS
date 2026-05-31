@@ -18,11 +18,10 @@ import io
 if __name__ == '__main__':
     #---------- Setup ----------
     cfg = load_config()
+    profiler = cProfile.Profile()
     
     logger = setup_logger(debug=cfg['meta']['debug'])
     logger.info("Application started")
-    
-    profiler = cProfile.Profile()
     
     try:
         if cfg['meta']['profiler'] is True:
@@ -89,7 +88,6 @@ if __name__ == '__main__':
         #---------- Second AutoExposure ----------
         optimal_exposure = ae.run()
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
-        profiler.disable()
         
         #--------- Capture ----------
         for attempt in range(3):
@@ -163,6 +161,10 @@ if __name__ == '__main__':
             
         if cfg['meta']['profiler'] is True:
             profiler.disable()
+            profiler.dump_stats('pipeline_profile.prof')  # ← erst speichern
+            stats = pstats.Stats('pipeline_profile.prof')
+            stats.sort_stats('cumulative')
+            stats.print_stats('autofocus|autoexposure|imageStacking|postprocessing')
             
         logger.info("Application finished")
 

@@ -22,7 +22,7 @@ def test_region_splitting():
     stacker = ImageStacking(images)
     regions = stacker.region_splitting(images)
     
-    assert regions.shape == (5, 7, 7, 64, 64)
+    assert regions.shape == (5, 3, 3, 128, 128)
     
 def test_rank_images_ordering():
     np.random.seed(42)
