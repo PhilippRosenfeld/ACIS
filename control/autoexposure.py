@@ -170,12 +170,13 @@ class AutoExposure:
         logger.info('Starting auto-exposure routine...')
 
         self.current_exposure = self._coarse_search()
-        logger.info(f'Coarse search done in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
+        logger.info(f'Coarse search done in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
 
         for i in range(max_iterations):
             frame = self.camera.capture(self.current_exposure)
             if self.fine_search(frame):
-                logger.info(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
+                logger.info(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
                 return self.current_exposure
             
-        logger.warning(f'Did not converge after {max_iterations} iterations in {time.time() - start:.2f}s → {self.current_exposure:.4f}s')
+        logger.warning(f'Did not converge after {max_iterations} iterations in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
+        return self.current_exposure

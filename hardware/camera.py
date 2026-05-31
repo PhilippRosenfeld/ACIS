@@ -25,6 +25,7 @@ class CameraController:
 
         asi.init(libraryFilePath)
         self._cam = asi.Camera(0)
+        self._cam.default_timeout = 10000
         
         props = self._cam.get_camera_property()
         self._height = props['MaxHeight']
@@ -51,14 +52,17 @@ class CameraController:
             return False
         
     def capture(self, exposure_s: float) -> np.ndarray:
+        try:
+            self._cam.stop_exposure()
+        except:
+            pass
+        
         exposure_ms = exposure_s * 1000
         self._cam.set_control_value(asi.ASI_EXPOSURE, int(exposure_ms * 1000))  # µs
         self._cam.start_exposure()
         while self._cam.get_exposure_status() == asi.ASI_EXP_WORKING:
             time.sleep(0.01)
         buf = self._cam.get_data_after_exposure()
-
-        roi = self._cam.get_roi()
 
         return np.frombuffer(buf, dtype=np.uint16).reshape((self._height, self._width))
 

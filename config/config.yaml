@@ -29,6 +29,7 @@ imagestacking:
 
 capture:
   frames: 10
+  Output: D:\Measurements\Philipp\ACIS_test
 
 postprocessing:
   enable: true
