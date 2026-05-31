@@ -3,6 +3,7 @@ import logging
 import time
 import zwoasi as asi
 import os
+import cv2
 
 logger = logging.getLogger('shared_logger')
 
@@ -77,10 +78,33 @@ class CameraController:
         return np.array(frames, dtype=np.uint16)
     
     def set_roi(self, x, y, width, height, binning, image_type=asi.ASI_IMG_RAW16):
+        if width <= 0 or height <= 0 or width >= self._width or height >= self._height:
+            raise ValueError(f"Width and height must be positive integers and within the camera's sensor dimensions. Width of ROI: {width}, Height of ROI: {height}, Sensor dimensions: {self._width}x{self._height}).")
+        
         self._cam.set_roi(x, y, width, height, binning, image_type)
         self._width = width
         self._height = height
         logger.debug(f'ROI set to x:{x}, y:{y}, width:{width}, height:{height}')
+        
+    def auto_roi(self, roi_w: int = 2000, roi_h: int = 2000, exposure_s: float = 0.1) -> tuple:
+        """
+        Take a full-frame image, find brightest target, and set ROI around it.
+
+        Returns:
+            (x, y) — center coordinates of the detected target.
+        """
+        self.set_roi(0, 0, 9576, 6388, binning=1)
+        frame = self.capture(exposure_s)
+        
+        smoothed = cv2.GaussianBlur(frame, (5, 5), 0)
+        y, x = np.unravel_index(smoothed.argmax(), smoothed.shape)
+        
+        roi_x = max(0, min(x - roi_w // 2, 9576 - roi_w))
+        roi_y = max(0, min(y - roi_h // 2, 6388 - roi_h))
+        self.set_roi(roi_x, roi_y, roi_w, roi_h, binning=1)
+        
+        logger.info(f"Object found at ({x},{y}), ROI set to ({roi_x},{roi_y})")
+        return x, y
     
     @property
     def gain(self) -> int:

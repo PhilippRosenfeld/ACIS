@@ -29,7 +29,11 @@ imagestacking:
 
 capture:
   frames: 10
-  Output: D:\Measurements\Philipp\ACIS_test
+  output: 'D:\Measurements\Philipp\ACIS_test'
+  roi_w: 20000
+  roi_h: 2000
+  roi_x: -1
+  roi_y: -1
 
 postprocessing:
   enable: true
@@ -40,7 +44,7 @@ postprocessing:
     bilateral_d: 9
     bilateral_sigma_color: 0.1
     bilateral_sigma_space: 9
-    #non-local means parameters
+    #non-local-means parameters
     nlm_h: 10
     nlm_template_window: 7
     nlm_search_window: 21
@@ -52,7 +56,6 @@ postprocessing:
     enabled: true
     levels: 3
     weights: [1.5, 1.2, 0.8]
-
 
 stationInformation:
   location:

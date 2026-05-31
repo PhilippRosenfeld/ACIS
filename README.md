@@ -15,13 +15,13 @@ pip install -e ".[dev]"
 
 ## Hardware Setup
 All devices are controlled via the ASCOM Alpaca REST protocol.
-Each device runs behind a local Alpaca server (default: `localhost:11111`).
+Each device runs behind a local Alpaca server (default: `127.0.0.1:11111`).
 Configure device addresses and ports in `config/config.yaml`.
 
 | Device   | Default Address    |
 |----------|--------------------|
-| Camera   | localhost:11111    |
-| Focuser  | localhost:11112    |
+| Camera   | 127.0.0.1:11111    |
+| Focuser  | 127.0.0.1:11112    |
 
 
 ## Usage
@@ -52,6 +52,12 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 - `region_size` - size of regions used in image stacking. If the image size is not a multiple of the region size, outer edge will be cut off. Smaller values may result in higher quality images but require more time.
 - `avg_frames` - number of frames used to construct the stacked region. E.g. if avg_frames = 5, the 5 best regions will be used for the final region. Higher avg_frames may smoothe out noise, but will decrease the final quality.
 - `feathering` - float value ranging from 0 to 1. 0 corresponds to none, while 1 to full gaussian border smoothing between the regions.
+
+**Capture**
+- `frames` - Number of frames to be captured.
+- `output` - Directory in which the images are to be saved.
+- `roi_w` / `roi_h`  - Width and height of the ROI.
+- `roi_x` / `roi_y`  - x and y coordinates for the top left corner of the ROI. If set to a negative value, it will automatically be chosen.
 
 **Station Information**
 - `latitude` / `longitude` — geographic coordinates of the observatory in decimal degrees.

@@ -10,14 +10,11 @@ class PostProcessing:
     Each step can be enabled or disabled independently.
     """
     
-    def __init__(self):
+    def __init__(self, cfg: dict = None):
         """
         Initialize the post-processing pipeline.
-        All parameters are configured via config.yaml
-        under the 'postprocessing' key.
         """
-        pass
-
+        self.cfg = cfg
 
     def apply_denoising(self, img, method='bilateral') -> np.ndarray:
         """
@@ -28,12 +25,12 @@ class PostProcessing:
 
         - 'bilateral': Edge-preserving spatial filter. Fast and effective
           for most seeing conditions.
-        - 'non-local-means': Patch-based denoising. Higher quality but
-          significantly slower; suitable for post-session processing.
+        - 'nlm': Patch-based denoising. Higher quality but
+          slower.
 
         Args:
             img:    Input image as a 2D uint16 array.
-            method: Denoising algorithm — 'bilateral' or 'non-local-means'
+            method: Denoising algorithm — 'bilateral' or 'nlm'
                     (default: 'bilateral').
 
         Returns:
@@ -44,10 +41,10 @@ class PostProcessing:
         img_float = img.astype(np.float32) / 65535.0
         
         if(method == 'bilateral'):
-            filtered = cv2.bilateralFilter(img_float, d=9, sigmaColor=0.1, sigmaSpace=9)
-        elif(method == 'non-local-means'):
+            filtered = cv2.bilateralFilter(img_float, self.cfg['denoising']['bilateral_d'], self.cfg['denoising']['bilateral_sigma_color'], self.cfg['denoising']['bilateral_sigma_space'])
+        elif(method == 'nlm'):
             img_8bit = (img_float * 255).astype(np.uint8)
-            filtered = cv2.fastNlMeansDenoising(img_8bit, None, h=10, templateWindowSize=7, searchWindowSize=21)
+            filtered = cv2.fastNlMeansDenoising(img_8bit, None, self.cfg['denoising']['nlm_h'], self.cfg['denoising']['nlm_template_window'], self.cfg['denoising']['nlm_search_window'])
             filtered = filtered.astype(np.float32) / 255.0
         else:
             return img
@@ -127,7 +124,7 @@ class PostProcessing:
         result = np.clip(result, 0, 1)
         return (result * 65535).astype(np.uint16)
 
-    def process(self, img: np.ndarray, cfg: dict) -> np.ndarray:
+    def process(self, img: np.ndarray) -> np.ndarray:
         """
         Run the full post-processing pipeline on a stacked image.
 
@@ -142,21 +139,21 @@ class PostProcessing:
             Post-processed image as a 2D uint16 array.
         """
 
-        if cfg['denoising']['enabled']:
+        if self.cfg['denoising']['enabled']:
             img = self.apply_denoising(
                 img,
-                method=cfg['denoising']['method']
+                method=self.cfg['denoising']['method']
             )
-        if cfg['unsharp_masking']['enabled']:
+        if self.cfg['unsharp_masking']['enabled']:
             img = self.apply_unsharp_masking(
                 img,
-                strength=cfg['unsharp_masking']['strength'],
-                blur_radius=cfg['unsharp_masking']['blur_radius']
+                strength=self.cfg['unsharp_masking']['strength'],
+                blur_radius=self.cfg['unsharp_masking']['blur_radius']
             )
-        if cfg['laplacian_pyramid_sharpening']['enabled']:
+        if self.cfg['laplacian_pyramid_sharpening']['enabled']:
             img = self.apply_laplacian_pyramid_sharpening(
                 img,
-                levels=cfg['laplacian_pyramid_sharpening']['levels'],
-                weights=cfg['laplacian_pyramid_sharpening']['weights']
+                levels=self.cfg['laplacian_pyramid_sharpening']['levels'],
+                weights=self.cfg['laplacian_pyramid_sharpening']['weights']
             )
         return img
