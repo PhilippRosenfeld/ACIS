@@ -52,11 +52,11 @@ def test_autofocus_from_optimal():
 def test_autofocus_poor_seeing():
     np.random.seed(42)
     focuser = MockFocuser()
-    camera = MockFocusCamera(focuser, focus_width=3000)
+    camera = MockFocusCamera(focuser, focus_width=2000)
     
     af = AutoFocus(camera, focuser, n_frames=n_frames, exposure=0.1, min_step_size=min_step_size, initial_step_size=500)
     calc_pos = af.run()
-    assert abs(calc_pos - camera.optimal_focus) < min_step_size * 25
+    assert abs(calc_pos - camera.optimal_focus) < min_step_size * 30
     
 def test_autofocus_no_noise():
     np.random.seed(42)

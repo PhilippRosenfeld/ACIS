@@ -1,7 +1,7 @@
 import numpy as np
 import scipy.ndimage as ndi
 from skimage.registration import phase_cross_correlation
-from utils.metrics import laplacian_variance
+from utils.metrics import laplacian_variance, tenengrad
 import cv2
 
 
@@ -13,11 +13,30 @@ class ImageStacking:
     and the sharpest frames per region are selected and averaged. Optional
     Hanning-window feathering suppresses seam artifacts at region boundaries.
     """
-    def __init__(self, images: np.ndarray, region_size: int = 64, avg_frames: int = 5, feathering: float = 1):
+    def __init__(self, 
+                 images: np.ndarray, 
+                 region_size: int = 128, 
+                 avg_frames: int = 3, 
+                 feathering: float = 1, 
+                 metric = 'laplacian'):
+        """
+        Initialize the ImageStacking processor.
+        Args:
+            images:        Captured frames as a 3D array (N, H, W).
+            region_size:   Size of square regions for quality ranking
+                           (default: 128 pixels).
+            avg_frames:    Number of top frames to average per region
+                           (default: 3).
+            feathering:    Blend factor for feathering mask to suppress
+                           seams (0 = none, 1 = full Gaussian, default: 1).
+            metric:        Sharpness metric to use ('laplacian' or 'tenengrad'). Defaults to 'laplacian'.
+        """
+            
         self.images = images
         self.region_size = region_size
         self.frame_avg = avg_frames
         self.feathering = feathering #0 means no feathering, 1 means full feathering, values in between are a blend of the two
+        self.metric = metric
 
     def align(self) -> np.ndarray:
         """
@@ -84,9 +103,14 @@ class ImageStacking:
             frame: 2D numpy array (region_size, region_size) or full frame.
 
         Returns:
-            Laplacian variance — higher values indicate sharper content.
+            Sharpness metric value. Higher is sharper.
         """
-        return laplacian_variance(frame)
+        if self.metric == 'laplacian':
+            return laplacian_variance(frame)
+        elif self.metric == 'tenengrad':
+            return tenengrad(frame)
+        else:
+            raise ValueError(f"Unsupported sharpness metric: {self.metric}")
         
     def rank_images(self, regions: np.ndarray) -> np.ndarray:
         """

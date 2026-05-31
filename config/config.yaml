@@ -1,3 +1,8 @@
+meta:
+  debug : true
+  profiler : true
+  metric: 'laplacian' # options: 'laplacian', 'tenengrad'
+
 hardware:
   telescope:
     address: "127.0.0.1:11111"
@@ -18,8 +23,8 @@ autoexposure:
 
 autofocus:
   n_frames: 3
-  min_step_size: 1
-  start_pos: 5000
+  min_step_size: 10
+  start_pos: -1
   initial_step_size: 100
 
 imagestacking:
@@ -30,7 +35,7 @@ imagestacking:
 capture:
   frames: 10
   output: 'D:\Measurements\Philipp\ACIS_test'
-  roi_w: 20000
+  roi_w: 2000
   roi_h: 2000
   roi_x: -1
   roi_y: -1

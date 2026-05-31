@@ -11,16 +11,24 @@ from astropy.io import fits
 from datetime import datetime, timezone
 from processing.postprocessing import PostProcessing
 from utils.logger import setup_logger
+import cProfile
+import pstats
+import io
 
 if __name__ == '__main__':
     #---------- Setup ----------
-    logger = setup_logger()
+    cfg = load_config()
+    
+    logger = setup_logger(debug=cfg['meta']['debug'])
     logger.info("Application started")
     
+    profiler = cProfile.Profile()
+    
     try:
+        if cfg['meta']['profiler'] is True:
+            profiler.enable()
         
-        cfg = load_config()
-        
+        #Create output directory if it doesn't exist
         Output_dir = cfg['capture']['output']
         if not os.path.exists(Output_dir):
             os.makedirs(Output_dir)
@@ -47,10 +55,8 @@ if __name__ == '__main__':
         else:
             x, y = camera.auto_roi(cfg['capture']['roi_w'], cfg['capture']['roi_h'], exposure_s=0.1)
             logger.info(f"Auto ROI set to {cfg['capture']['roi_w']}x{cfg['capture']['roi_h']} at ({x},{y})")
-        
-        #---------- AutoExposure ----------
 
-        logger.info(f"Focuser position: {focuser.position}")
+        logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
         
         #---------- First AutoExposure ----------
         ae = AutoExposure(camera=camera, 
@@ -66,13 +72,16 @@ if __name__ == '__main__':
         logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
+        start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
+        
         af = AutoFocus(camera=camera, 
                     focuser=focuser, 
                     exposure=optimal_exposure,
                     n_frames=cfg['autofocus']['n_frames'],
                     min_step_size=cfg['autofocus']['min_step_size'],
-                    start_pos=cfg['autofocus']['start_pos'],
-                    initial_step_size=cfg['autofocus']['initial_step_size'])
+                    start_pos=start_pos,
+                    initial_step_size=cfg['autofocus']['initial_step_size'],
+                    metric=cfg['meta']['metric'])
 
         af.run()
         logger.info(f"Final focuser position: {focuser.position}")
@@ -80,6 +89,7 @@ if __name__ == '__main__':
         #---------- Second AutoExposure ----------
         optimal_exposure = ae.run()
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
+        profiler.disable()
         
         #--------- Capture ----------
         for attempt in range(3):
@@ -96,7 +106,8 @@ if __name__ == '__main__':
         stacker = ImageStacking(images=images,
                                 region_size=cfg['imagestacking']['region_size'], 
                                 avg_frames=cfg['imagestacking']['avg_frames'], 
-                                feathering=cfg['imagestacking']['feathering'])
+                                feathering=cfg['imagestacking']['feathering'],
+                                metric=cfg['meta']['metric'])
         
         logger.info("Starting image stacking process")
         result = stacker.process()
@@ -149,6 +160,10 @@ if __name__ == '__main__':
             pass  # ascom was never created
         except Exception as e:
             logger.error(f"Error during hardware disconnect: {str(e)}")
+            
+        if cfg['meta']['profiler'] is True:
+            profiler.disable()
+            
         logger.info("Application finished")
 
     

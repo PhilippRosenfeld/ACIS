@@ -3,7 +3,7 @@ from hardware.focuser import FocuserController
 import numpy as np
 import time
 import logging
-from utils.metrics import laplacian_variance
+from utils.metrics import laplacian_variance, tenengrad
 
 
 logger = logging.getLogger('shared_logger')
@@ -20,10 +20,18 @@ class AutoFocus:
            decreases, then reverses and halves the step size. Repeats until
            the step size falls below min_step_size.
 
-    Sharpness is estimated using the variance of the Laplacian.
+    Sharpness is estimated using the variance of the Laplacian or the Tenengrad operator.
     """
     
-    def __init__(self, camera: CameraController, focuser: FocuserController, exposure: float = 0.5, n_frames: int = 3, min_step_size: int = 1, start_pos: int = None, initial_step_size: int = None):
+    def __init__(self, 
+                 camera: CameraController, 
+                 focuser: FocuserController, 
+                 exposure: float = 0.5, 
+                 n_frames: int = 3, 
+                 min_step_size: int = 1, 
+                 start_pos: int = None, 
+                 initial_step_size: int = None,
+                 metric = 'laplacian'):
         """
         Initialize the AutoFocus controller.
 
@@ -43,6 +51,8 @@ class AutoFocus:
             initial_step_size:  Starting step size for direction test and
                                 hill climbing. Defaults to 25% of the
                                 focuser's maximum step range.
+            metric:             Sharpness metric to use ('laplacian' or
+                                'tenengrad'). Defaults to 'laplacian'.
         """
         self.camera = camera
         self.focuser = focuser
@@ -51,7 +61,7 @@ class AutoFocus:
         self.min_step_size = min_step_size
         self.initial_step_size = initial_step_size or focuser.max_step // 4
         self.start_pos = start_pos or self.focuser.max_step // 2
-        
+        self.metric = metric
 
     def measure_sharpness(self, position: int, n_frames: int = None) -> float:
         """
@@ -73,19 +83,21 @@ class AutoFocus:
     
     def _sharpness_metric(self, frame: np.ndarray) -> float:
         """
-        Compute the sharpness of a single frame using Laplacian variance.
-
-        The variance of the Laplacian responds strongly to high-frequency
-        content (edges, fine detail) and is near zero for blurred images,
-        making it well suited as a focus metric.
+        Compute the sharpness of a single frame using the specified metric.
 
         Args:
             frame:  Captured image as a 2D numpy array.
 
         Returns:
-            Variance of the Laplacian of the frame. Higher is sharper.
+            Sharpness metric value. Higher is sharper.
         """
-        return laplacian_variance(frame)
+        
+        if self.metric == 'laplacian':
+            return laplacian_variance(frame)
+        elif self.metric == 'tenengrad':
+            return tenengrad(frame)
+        else:
+            raise ValueError(f"Unsupported sharpness metric: {self.metric}")
 
     def _direction_test(self, position: int, step_size: int = None, sharpness_center: float = None) -> int:
         """
