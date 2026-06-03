@@ -15,15 +15,15 @@ hardware:
     device_number: 0
     
 autoexposure:
-  exposure_min: 0.001
-  exposure_max: 0.1
+  exposure_min: 0.001 #Camera minimum: 0.001
+  exposure_max: 0.1 #Camera maximum: 2
   target_percentile: 90
-  target_fraction: 0.5
+  target_fraction: 0.8
   max_iterations: 10
 
 autofocus:
   n_frames: 3
-  min_step_size: 10
+  min_step_size: 20
   start_pos: -1
   initial_step_size: 100
 
@@ -44,7 +44,7 @@ postprocessing:
   enable: true
   denoising:
     enabled: true
-    method: 'non-local-means'
+    method: 'non-local-means' #options: 'non-local-means', 'bilateral'
     #bilateral parameters
     bilateral_d: 9
     bilateral_sigma_color: 0.1

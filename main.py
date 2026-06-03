@@ -72,7 +72,7 @@ if __name__ == '__main__':
         
         #--------- AutoFocus ----------
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
-        
+                
         af = AutoFocus(camera=camera, 
                     focuser=focuser, 
                     exposure=optimal_exposure,
