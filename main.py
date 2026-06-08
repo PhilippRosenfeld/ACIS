@@ -1,19 +1,21 @@
-import os
-import zwoasi as asi 
 from control.autofocus import AutoFocus
+from control.autoexposure import AutoExposure
+from control.objectSearch import ObjectSearch
 from hardware.camera import CameraController
 from hardware.focuser import FocuserController
-from control.autoexposure import AutoExposure
-from processing.imageStacking import ImageStacking
-from utils.configManager import load_config
+from hardware.telescope import TelescopeController
 from hardware.ascomConnection import ascomConnection
+from processing.imageStacking import ImageStacking
+from processing.postprocessing import PostProcessing
+from utils.configManager import load_config
 from astropy.io import fits
 from datetime import datetime, timezone
-from processing.postprocessing import PostProcessing
 from utils.logger import setup_logger
 import cProfile
 import pstats
-import io
+#import io
+import os
+import zwoasi as asi 
 
 if __name__ == '__main__':
     #---------- Setup ----------
@@ -37,42 +39,64 @@ if __name__ == '__main__':
         try:
             ascom = ascomConnection()
             ascom.connectTelescope()
-            ascom.connectCamera()
+            #ascom.connectCamera()
             ascom.connectFocuser()
         except Exception as e:
             logger.error(f"Hardware connection failed: {str(e)}")
             raise
         
         #Generate Wrappers
-        camera = CameraController(ascom.camera)
+        camera = CameraController()
+        camera.connect()
+        camera.gain = cfg['autoexposure']['gain']
         focuser = FocuserController(ascom.focuser)
+        telescope = TelescopeController(ascom.telescope)
         
         #---------- Set ROI ----------
-        if cfg['capture']['roi_x'] >= 0 and cfg['capture']['roi_y'] >= 0:
-            camera.set_roi(cfg['capture']['roi_x'], cfg['capture']['roi_y'], cfg['capture']['roi_w'], cfg['capture']['roi_h'], binning=1)
-            logger.info(f"ROI set to {cfg['capture']['roi_w']}x{cfg['capture']['roi_h']} at ({cfg['capture']['roi_x']},{cfg['capture']['roi_y']})")
-        else:
-            x, y = camera.auto_roi(cfg['capture']['roi_w'], cfg['capture']['roi_h'], exposure_s=0.1)
-            logger.info(f"Auto ROI set to {cfg['capture']['roi_w']}x{cfg['capture']['roi_h']} at ({x},{y})")
+        roi_x = cfg['capture']['roi_x']
+        roi_y = cfg['capture']['roi_y']
+        roi_w = cfg['capture']['roi_w']
+        roi_h = cfg['capture']['roi_h']
 
-        logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
+        if roi_x is not None and roi_y is not None and roi_x >= 0 and roi_y >= 0:
+            camera.set_roi(roi_x, roi_y, roi_w, roi_h, binning=1)
+            logger.info(f"ROI set to {roi_w}x{roi_h} at ({roi_x},{roi_y})")
+        else:
+            x, y = camera.auto_roi(roi_w, roi_h, exposure_s=0.1)
+            logger.info(f"Auto ROI set to {roi_w}x{roi_h} at ({x},{y})")
         
         #---------- First AutoExposure ----------
         ae = AutoExposure(camera=camera, 
                         exposure_min=cfg['autoexposure']['exposure_min'],
                         exposure_max=cfg['autoexposure']['exposure_max'],
                         target_percentile=cfg['autoexposure']['target_percentile'],
-                        target_fraction=cfg['autoexposure']['target_fraction'],
-                        max_iterations=cfg['autoexposure']['max_iterations'])
+                        target_fraction=cfg['autoexposure']['target_fraction'])
         
-        optimal_exposure = ae.run()
+        optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
         if optimal_exposure >= cfg['autoexposure']['exposure_max']:
             logger.warning(f"AutoExposure reached maximum exposure: {optimal_exposure:.4f}s – target may be too dark or not in frame.")
-        logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
+            
+        #--------- Object Search (optional) ----------
+            if cfg['autoexposure']['object_search']:
+                obj_search = ObjectSearch(telescope=telescope,
+                                          camera=camera,
+                                          step_size_arcsec=140,
+                                          max_steps=100,
+                                          exposure_s=0.1,
+                                          detection_threshold=10000)
+                if obj_search.run():
+                    logger.info("Target found via spiral search. Re-running auto-exposure.")
+                    optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
+                    logger.info(f"AutoExposure after spiral search completed. Exposure set to: {optimal_exposure:.4f}s")
+                else:
+                    logger.warning("Spiral search failed to find target. Proceeding with maximum exposure.")
+            else:
+                logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
-                
+        logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
+        
         af = AutoFocus(camera=camera, 
                     focuser=focuser, 
                     exposure=optimal_exposure,
@@ -86,7 +110,7 @@ if __name__ == '__main__':
         logger.info(f"Final focuser position: {focuser.position}")
         
         #---------- Second AutoExposure ----------
-        optimal_exposure = ae.run()
+        optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- Capture ----------

@@ -120,8 +120,10 @@ class AutoFocus:
             -1 if it improves in the negative direction,
              0 if step_size < min_step_size (converged).
         """
+        logger.debug(f"Direction test start at position: {position} with starting step size: {step_size}")
         step_size = step_size or self.initial_step_size
         if step_size < self.min_step_size:
+            logger.debug(f"Direction test converged at position: {position} with current step size: {step_size}")
             return 0  # Converged
         
         if sharpness_center is None:
@@ -171,9 +173,11 @@ class AutoFocus:
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
             new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
             if new_sharpness > best_sharpness: # Sharpness improved, keep going in the same direction
+                logger.debug(f"Sharpness improved from: {best_sharpness:.2f} -> {new_sharpness:.2f} at position {new_pos} with step size {step_size} and adaptive frames {adaptive_frames}")
                 best_pos = new_pos
                 best_sharpness = new_sharpness
             else: # Sharpness did not improve, reverse direction and reduce step size
+                logger.debug(f"Sharpness did not improve from: {best_sharpness:.2f} -> {new_sharpness:.2f} at position {new_pos} with step size {step_size}. Reversing direction and reducing step size.")
                 direction *= -1
                 step_size //= 2 
                 

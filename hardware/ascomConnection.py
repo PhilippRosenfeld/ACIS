@@ -32,6 +32,8 @@ class ascomConnection:
             raise
 
     def connectCamera(self):
+        """ DEPRECATED. Camera uses ZWO ASI SDK directly via CameraController.
+        """
         try:
             self.camera = Camera(self.cfg['hardware']['camera']['address'], self.cfg['hardware']['camera']['device_number'])
             self.camera.Connected = True

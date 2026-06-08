@@ -41,9 +41,11 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 - `target_percentile` — brightness percentile used as the control signal (default: 90). A high percentile focuses on the bright planet rather than the dark background.
 - `target_fraction` — desired brightness as a fraction of the sensor maximum ADU (default: 0.5, i.e. 50% of 65535 for a 16-bit camera).
 - `max_iterations` — maximum number of fine-search iterations after the coarse search. (default: 10)
+- `gain` — used gain value for the camera.
+
 
 **AutoFocus**
-- `n_frames` — base number of frames averaged per sharpness measurement. Higher values reduce noise but increase runtime. Automatically increased at finer steps (up to `8 × n_frames`) to maintain signal-to-noise ratio.
+- `n_frames` — base number of frames averaged per sharpness measurement. Higher values reduce noise but increase runtime. Automatically increased at finer steps (up to `4 × n_frames`) to maintain signal-to-noise ratio.
 - `min_step_size` — hill climbing stops when the step size falls below this value. Defines the theoretical accuracy limit of the algorithm. In practice, noise limits accuracy to approximately `initial_step_size / 4` regardless of min_step_size — compensate with higher `n_frames`.
 - `start_pos` — starting focuser position in steps. Defaults to the midpoint of the focuser range. Set this if the expected focus position is approximately known.
 - `initial_step_size` — starting step size for the direction test and hill climbing. Should be large enough to span the expected focus uncertainty.

@@ -5,6 +5,9 @@ import numpy as np
 logger = logging.getLogger('shared_logger')
 
 class FocuserController:
+    """
+    A wrapper around the ASCOM Focuser interface to provide higher-level control methods.
+    """
 
     def __init__(self, focuser):
         """
