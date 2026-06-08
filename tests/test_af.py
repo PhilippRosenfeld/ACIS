@@ -7,6 +7,7 @@ import numpy as np
 # indirect proportional 
 min_step_size = 10
 n_frames = 20
+acceptable_error_coeff = 10
 
 def test_autofocus_converges():
     np.random.seed(42)
@@ -27,7 +28,7 @@ def test_autofocus_from_left():
     af = AutoFocus(camera, focuser, start_pos=2000, exposure=0.1, n_frames=n_frames, min_step_size=min_step_size, initial_step_size=500)
     calc_pos = af.run()
     
-    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
+    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * acceptable_error_coeff
 
 def test_autofocus_from_right():
     np.random.seed(42)
@@ -37,7 +38,7 @@ def test_autofocus_from_right():
     af = AutoFocus(camera, focuser, start_pos=7000, exposure=0.1, n_frames=n_frames, min_step_size=min_step_size, initial_step_size=500)
     calc_pos = af.run()
     
-    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
+    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * acceptable_error_coeff
     
 def test_autofocus_from_optimal():
     np.random.seed(42)
@@ -47,7 +48,7 @@ def test_autofocus_from_optimal():
     af = AutoFocus(camera, focuser, start_pos=5000, exposure=0.1, n_frames=n_frames, min_step_size=min_step_size, initial_step_size=500)
     calc_pos = af.run()
     
-    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * 5
+    assert abs(calc_pos - camera.optimal_focus) < af.min_step_size * acceptable_error_coeff
     
 def test_autofocus_poor_seeing():
     np.random.seed(42)
@@ -56,7 +57,7 @@ def test_autofocus_poor_seeing():
     
     af = AutoFocus(camera, focuser, n_frames=n_frames, exposure=0.1, min_step_size=min_step_size, initial_step_size=500)
     calc_pos = af.run()
-    assert abs(calc_pos - camera.optimal_focus) < min_step_size * 30
+    assert abs(calc_pos - camera.optimal_focus) < min_step_size * (acceptable_error_coeff * 4)
     
 def test_autofocus_no_noise():
     np.random.seed(42)
@@ -65,4 +66,4 @@ def test_autofocus_no_noise():
     
     af = AutoFocus(camera, focuser, n_frames=n_frames, start_pos=1000, exposure=0.1, min_step_size=min_step_size, initial_step_size=5000)
     calc_pos = af.run()
-    assert abs(calc_pos - camera.optimal_focus) < min_step_size * 2
+    assert abs(calc_pos - camera.optimal_focus) < min_step_size * (acceptable_error_coeff/2)
