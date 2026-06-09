@@ -19,8 +19,13 @@ class CameraController:
                     from ascomConnection.camera
         """
         self._cam = None
-        self.max_adu = 65535
-        self.exposure_limits = (0.000032, 2000.0)
+        self.max_adu = None
+        self.exposure_limits = None
+        self.name = None
+        self._roi_w = None
+        self._roi_h = None   
+        self._max_w = None    
+        self._max_h = None
         
     def connect(self):
         libraryFilePath = os.getenv('ZWO_ASI_LIB')
@@ -32,12 +37,24 @@ class CameraController:
         self._cam.default_timeout = 10000
         
         props = self._cam.get_camera_property()
-        self._MaxHeight = props['MaxHeight']
-        self._MaxWidth = props['MaxWidth']
+        self._max_w = props['MaxWidth']
+        self._max_h = props['MaxHeight']
+        self._cam.set_roi(0, 0, self._max_w, self._max_h, 1, asi.ASI_IMG_RAW16)
+        self._roi_w = self._max_w 
+        self._roi_h = self._max_h
 
-        self._cam.set_roi(0, 0, self._MaxWidth, self._MaxHeight, 1, asi.ASI_IMG_RAW16)
+        self.max_adu = 2 ** props['BitDepth'] - 1
+        self.name = props['Name']
+        
+        controls = self._cam.get_controls()
+        exp_min_us = controls['Exposure']['MinValue']
+        exp_max_us = controls['Exposure']['MaxValue']
+        self.exposure_limits = (exp_min_us / 1_000_000, exp_max_us / 1_000_000)  # µs → s
 
-        logger.info(f'Connected to camera: {asi.list_cameras()[0]}')
+
+        logger.info(f'Connected to camera: {self.name}')
+        logger.debug(f'Exposure limits: {self.exposure_limits[0]*1000:.3f}ms to {self.exposure_limits[1]:.1f}s')
+
         
     def disconnectCamera(self):
         try:
@@ -68,7 +85,7 @@ class CameraController:
             time.sleep(0.01)
         buf = self._cam.get_data_after_exposure()
 
-        return np.frombuffer(buf, dtype=np.uint16).reshape((self._height, self._width))
+        return np.frombuffer(buf, dtype=np.uint16).reshape((self._roi_h, self._roi_w))
 
     def capture_sequence(self, exposure_s: float, n_frames: int = 1) -> np.ndarray:
         logger.debug(f'Starting capture sequence: {n_frames} frames at {exposure_s:.4f}s exposure, gain {self.gain}')
@@ -80,29 +97,29 @@ class CameraController:
         return np.array(frames, dtype=np.uint16)
     
     def set_roi(self, x, y, width, height, binning, image_type=asi.ASI_IMG_RAW16):
-        if width <= 0 or height <= 0 or width >= self._width or height >= self._height:
-            raise ValueError(f"Width and height must be positive integers and within the camera's sensor dimensions. Width of ROI: {width}, Height of ROI: {height}, Sensor dimensions: {self._width}x{self._height}).")
+        if width <= 0 or height <= 0 or width > self._max_w or height > self._max_h:
+            raise ValueError(f"Width and height must be positive integers and within the camera's sensor dimensions. Width of ROI: {width}, Height of ROI: {height}, Sensor dimensions: {self._max_w}x{self._max_h}).")
         
         self._cam.set_roi(x, y, width, height, binning, image_type)
-        self._CurrentROI_w = width
-        self._CurrentROI_h = height
+        self._roi_w = width
+        self._roi_h = height
         logger.debug(f'ROI set to x:{x}, y:{y}, width:{width}, height:{height}')
         
-    def auto_roi(self, roi_w, roi_h, binning, image_type=asi.ASI_IMG_RAW16, exposure_s: float = 0.1) -> tuple:
+    def auto_roi(self, roi_w, roi_h, binning=1, image_type=asi.ASI_IMG_RAW16, exposure_s: float = 0.1) -> tuple:
         """
         Take a full-frame image, find brightest target, and set ROI around it.
 
         Returns:
             (x, y) — center coordinates of the detected target.
         """
-        self.set_roi(0, 0, self._MaxWidth, self._MaxHeight, binning, image_type)
+        self.set_roi(0, 0, self._max_w, self._max_h, binning, image_type)
         frame = self.capture(exposure_s)
         
         smoothed = cv2.GaussianBlur(frame, (5, 5), 0)
         y, x = np.unravel_index(smoothed.argmax(), smoothed.shape)
         
-        roi_x = max(0, min(x - roi_w // 2, self._MaxWidth - roi_w))
-        roi_y = max(0, min(y - roi_h // 2, self._MaxHeight - roi_h))
+        roi_x = max(0, min(x - roi_w // 2, self._max_w - roi_w))
+        roi_y = max(0, min(y - roi_h // 2, self._max_h - roi_h))
         self.set_roi(roi_x, roi_y, roi_w, roi_h, binning=1, image_type=image_type)
         
         logger.info(f"Object found at ({x},{y}), ROI set to ({roi_x},{roi_y})")

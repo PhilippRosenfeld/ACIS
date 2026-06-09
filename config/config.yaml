@@ -28,6 +28,7 @@ autofocus:
   min_step_size: 20
   start_pos: -1
   initial_step_size: 100
+  debug_save: true
 
 imagestacking:
   region_size: 64

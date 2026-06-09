@@ -1,3 +1,6 @@
+import datetime
+import os
+from astropy.io import fits
 from hardware.camera import CameraController
 from hardware.focuser import FocuserController 
 import numpy as np
@@ -31,7 +34,8 @@ class AutoFocus:
                  min_step_size: int = 1, 
                  start_pos: int = None, 
                  initial_step_size: int = None,
-                 metric = 'laplacian'):
+                 metric = 'laplacian',
+                 debug_save: bool = False):
         """
         Initialize the AutoFocus controller.
 
@@ -62,7 +66,8 @@ class AutoFocus:
         self.initial_step_size = initial_step_size or focuser.max_step // 4
         self.start_pos = start_pos or self.focuser.max_step // 2
         self.metric = metric
-
+        self.debug_save = debug_save
+        
     def measure_sharpness(self, position: int, n_frames: int = None) -> float:
         """
         Move the focuser to a position and measure image sharpness.
@@ -79,7 +84,23 @@ class AutoFocus:
         """
         n_frames = n_frames or self.n_frames
         self.focuser.move_to(position)
-        return np.mean([self._sharpness_metric(self.camera.capture(self.exposure)) for _ in range(n_frames)])
+        
+        sharpnesses = []
+        for i in range (n_frames):
+            img = self.camera.capture(self.exposure)
+            sharpnesses.append(self._sharpness_metric(img))
+        
+            if self.debug_save:
+                ts = datetime.now().strftime('%H%M%S_%f')[:-3]
+                hdu = fits.PrimaryHDU(img)
+                hdu.header['FOCUSPOS'] = (position, 'Focuser position during AF')
+                hdu.header['FRAMENUM'] = (i, 'Frame number at this position')
+                hdu.header['EXPTIME']  = (self.exposure, 'Exposure time in seconds')
+                hdu.writeto(
+                    f'af_debug/frame_pos{position}_frame{i}_{ts}.fits',
+                    overwrite=True)
+                
+        return np.mean(sharpnesses)
     
     def _sharpness_metric(self, frame: np.ndarray) -> float:
         """
@@ -167,7 +188,7 @@ class AutoFocus:
         direction = self._direction_test(start_pos, step_size, best_sharpness)
 
         while step_size >= self.min_step_size:
-            adaptive_frames = max(self.n_frames, int(self.initial_step_size / step_size) * self.n_frames)
+            adaptive_frames = max(self.n_frames, int(self.initial_step_size / max(step_size, 1)) * self.n_frames)
             adaptive_frames = min(adaptive_frames, self.n_frames * 4)
             
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
@@ -197,6 +218,11 @@ class AutoFocus:
         """
         start = time.time()
         logger.info('Starting auto-focus routine...')
+        
+        if self.debug_save:
+            logger.debug('Debug mode: saving frames during auto-focus for analysis.')
+            os.makedirs('af_debug', exist_ok=True)
+
         
         optimal_position, optimal_sharpness = self.hill_climb(self.start_pos, self.initial_step_size)
         logger.info(f'Auto-focus done in {time.time() - start:.2f}s → optimal position: {optimal_position}, sharpness: {optimal_sharpness:.2f}')

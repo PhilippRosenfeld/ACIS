@@ -73,10 +73,11 @@ if __name__ == '__main__':
                         target_fraction=cfg['autoexposure']['target_fraction'])
         
         optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
+      
+        #--------- Object Search (optional) ----------
         if optimal_exposure >= cfg['autoexposure']['exposure_max']:
             logger.warning(f"AutoExposure reached maximum exposure: {optimal_exposure:.4f}s – target may be too dark or not in frame.")
             
-        #--------- Object Search (optional) ----------
             if cfg['autoexposure']['object_search']:
                 obj_search = ObjectSearch(telescope=telescope,
                                           camera=camera,
@@ -90,8 +91,8 @@ if __name__ == '__main__':
                     logger.info(f"AutoExposure after spiral search completed. Exposure set to: {optimal_exposure:.4f}s")
                 else:
                     logger.warning("Spiral search failed to find target. Proceeding with maximum exposure.")
-            else:
-                logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
+                    
+        logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
@@ -104,7 +105,8 @@ if __name__ == '__main__':
                     min_step_size=cfg['autofocus']['min_step_size'],
                     start_pos=start_pos,
                     initial_step_size=cfg['autofocus']['initial_step_size'],
-                    metric=cfg['meta']['metric'])
+                    metric=cfg['meta']['metric'],
+                    debug_save=cfg['autofocus']['debug_save'])
 
         af.run()
         logger.info(f"Final focuser position: {focuser.position}")
@@ -170,7 +172,7 @@ if __name__ == '__main__':
         logger.warning("Pipeline interrupted by user")
         try:
             focuser.halt()
-        except (NameError, Exception) as e:
+        except Exception as e:
             pass
     except Exception as e:
         logger.exception(f"Pipeline failed: {str(e)}")
