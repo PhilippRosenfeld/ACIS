@@ -17,7 +17,7 @@ def test_autofocus_converges():
     af = AutoFocus(camera, focuser, exposure=0.1, n_frames=n_frames, min_step_size=min_step_size, initial_step_size=500)
     calc_pos =  af.run()
     
-    assert abs(calc_pos - camera.optimal_focus) < min_step_size * 5, f"Expected focus near {camera.optimal_focus}, got {calc_pos}"
+    assert abs(calc_pos - camera.optimal_focus) < min_step_size * acceptable_error_coeff, f"Expected focus near {camera.optimal_focus}, got {calc_pos}"
     
     
 def test_autofocus_from_left():
