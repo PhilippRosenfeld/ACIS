@@ -1,7 +1,7 @@
 meta:
   debug : true
   profiler : true
-  metric: 'laplacian' #options: 'laplacian', 'tenengrad'
+  metric: 'laplacian' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
 
 hardware:
   telescope:
@@ -31,6 +31,7 @@ autofocus:
   debug_save: true
 
 imagestacking:
+  enabled: true
   region_size: 64
   avg_frames: 5
   feathering: 1
@@ -44,7 +45,7 @@ capture:
   roi_y: -1
 
 postprocessing:
-  enable: true
+  enabled: true
   denoising:
     enabled: true
     method: 'non-local-means' #options: 'non-local-means', 'bilateral'

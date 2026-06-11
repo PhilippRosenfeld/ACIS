@@ -30,10 +30,10 @@ if __name__ == '__main__':
             profiler.enable()
         
         #Create output directory if it doesn't exist
-        Output_dir = cfg['capture']['output']
-        if not os.path.exists(Output_dir):
-            os.makedirs(Output_dir)
-            logger.info(f"Output directory did not exist. Created directory at {Output_dir}")
+        output_dir = cfg['capture']['output']
+        if not os.path.exists(output_dir):
+            os.makedirs(output_dir)
+            logger.info(f"Output directory did not exist. Created directory at {output_dir}")
         
         #Connect to hardware
         try:
@@ -116,9 +116,14 @@ if __name__ == '__main__':
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- Capture ----------
-        for attempt in range(3):
+        if cfg['imagestacking']['enabled']:
+            frame_count = cfg['imagestacking']['frames']
+        else:
+            frame_count = 1
+            
+        for attempt in range(3): # retry logic for camera capture to handle issues such as timeout 
             try:
-                images = camera.capture_sequence(exposure_s=optimal_exposure, n_frames=cfg['imagestacking']['frames'])
+                images = camera.capture_sequence(exposure_s=optimal_exposure, n_frames=frame_count)
                 break
             except asi.ZWO_IOError as e:
                 logger.warning(f"Camera capture attempt {attempt+1}/3 failed: {str(e)}. Retrying...")
@@ -127,16 +132,19 @@ if __name__ == '__main__':
                     raise
         
         #--------- Image Stacking ----------
-        stacker = ImageStacking(images=images,
-                                region_size=cfg['imagestacking']['region_size'], 
-                                avg_frames=cfg['imagestacking']['avg_frames'], 
-                                feathering=cfg['imagestacking']['feathering'],
-                                metric=cfg['meta']['metric'])
-        
-        logger.info("Starting image stacking process")
-        result = stacker.process()
-        logger.info("Image stacking completed")
-        
+        if cfg['imagestacking']['enabled']:
+            stacker = ImageStacking(images=images,
+                                    region_size=cfg['imagestacking']['region_size'], 
+                                    avg_frames=cfg['imagestacking']['avg_frames'], 
+                                    feathering=cfg['imagestacking']['feathering'],
+                                    metric=cfg['meta']['metric'])
+            
+            logger.info("Starting image stacking process")
+            result = stacker.process()
+            logger.info("Image stacking completed")
+        else:
+            result = images[0]
+            
         #--------- Save result with metadata ----------
         hdu = fits.PrimaryHDU(result)
         hdu.header['EXPTIME']  = (optimal_exposure, 'Exposure time in seconds')
@@ -144,19 +152,22 @@ if __name__ == '__main__':
         hdu.header['INSTRUME'] = (camera.name, 'Camera model')
         hdu.header['DATE-OBS'] = (datetime.now(timezone.utc).isoformat(), 'Observation date UTC')
         ts = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
-        hdu.header['NFRAMES']  = (cfg['imagestacking']['frames'], 'Number of captured frames')
-        hdu.header['REGSIZE']  = (cfg['imagestacking']['region_size'], 'Lucky imaging region size px')
-        hdu.header['AVGFRAME'] = (cfg['imagestacking']['avg_frames'], 'Frames averaged per region')
+        hdu.header['NFRAMES']  = (frame_count, 'Number of captured frames')
         hdu.header['FOCUSPOS'] = (focuser.position, 'Final focuser position steps')
         hdu.header['SITLAT']   = (cfg['stationInformation']['location']['latitude'], 'Observatory latitude')
         hdu.header['SITLONG']  = (cfg['stationInformation']['location']['longitude'], 'Observatory longitude')
+        
+        if cfg['imagestacking']['enabled']:
+            hdu.header['STACKED']  = (True, 'Whether image stacking was applied')
+            hdu.header['REGSIZE']  = (cfg['imagestacking']['region_size'], 'Lucky imaging region size px')
+            hdu.header['AVGFRAME'] = (cfg['imagestacking']['avg_frames'], 'Frames averaged per region')
 
-        output_path = os.path.join(Output_dir, f'captured_{ts}.fits')
+        output_path = os.path.join(output_dir, f'captured_{ts}.fits')
         hdu.writeto(output_path, overwrite=True)
         logger.info(f"Result saved to {output_path}")
         
         #--------- Post-Processing ----------
-        if cfg['postprocessing']['enable']:
+        if cfg['postprocessing']['enabled']:
             logger.info("Starting post-processing")
             post_processor = PostProcessing(cfg=cfg['postprocessing'])
             pp_result = post_processor.process(result)
@@ -164,7 +175,15 @@ if __name__ == '__main__':
             
             hdu_processed = fits.PrimaryHDU(pp_result)
             hdu_processed.header = hdu.header.copy()
-            processed_output_path = os.path.join(Output_dir, f'postprocessing_{ts}.fits')
+            hdu_processed.header['POSTPROC'] = (True, 'Whether post-processing was applied')
+            if cfg['postprocessing']['denoising']['enabled'] is True:
+                hdu_processed.header['PP_DENOISE'] = (cfg['postprocessing']['denoising']['method'], 'Denoising method used')
+            if cfg['postprocessing']['unsharp_masking']['enabled'] is True:
+                hdu_processed.header['PP_USM'] = (True, 'Whether unsharp masking was applied')
+            if cfg['postprocessing']['laplacian_pyramid']['enabled'] is True:
+                hdu_processed.header['PP_LPS'] = (True, 'Whether laplacian pyramid sharpening was applied')
+            
+            processed_output_path = os.path.join(output_dir, f'postprocessing_{ts}.fits')
             hdu_processed.writeto(processed_output_path, overwrite=True)
             logger.info(f"Processed result saved to {processed_output_path}")
     
