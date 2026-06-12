@@ -25,10 +25,9 @@ def tenengrad(frame: np.ndarray) -> float:
     Returns:
         Mean squared gradient magnitude — higher is sharper.
     """
-    frame_8bit = cv2.normalize(frame, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-    gx = cv2.Sobel(frame_8bit, cv2.CV_64F, 1, 0)
-    gy = cv2.Sobel(frame_8bit, cv2.CV_64F, 0, 1)
-    return (gx**2 + gy**2).mean()
+    gx = cv2.Sobel(frame, cv2.CV_64F, 1, 0)
+    gy = cv2.Sobel(frame, cv2.CV_64F, 0, 1)
+    return float((gx**2 + gy**2).sum())
 
 def brenner(frame: np.ndarray) -> float:
     """
@@ -56,7 +55,7 @@ def brenner(frame: np.ndarray) -> float:
     return float((diff_x ** 2).sum() + (diff_y ** 2).sum())
 
 
-def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.25) -> float:
+def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.7) -> float:
     """
     Compute sharpness from high-frequency content in the Fourier spectrum.
 
@@ -72,7 +71,7 @@ def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.25) -> floa
         frame:             Captured image as a 2D numpy array.
         cutoff_fraction:   Fraction of the spectrum radius considered
                            "low frequency" and excluded from the sum
-                           (default: 0.25). Pixels outside a centered
+                           (default: 0.7). Pixels outside a centered
                            circle of this radius are counted as
                            high-frequency content.
 
@@ -91,4 +90,6 @@ def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.25) -> floa
     y, x = np.ogrid[:h, :w]
     mask = ((x - cx) ** 2 + (y - cy) ** 2) > r ** 2
 
-    return float(magnitude[mask].sum())
+    high_freq = magnitude[mask].sum()
+    total = magnitude.sum()
+    return float(high_freq / total)

@@ -22,3 +22,5 @@ build/
 .pytest_cache/
 .coverage
 coverage.xml
+
+.af_debug
