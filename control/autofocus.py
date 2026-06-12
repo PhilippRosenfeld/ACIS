@@ -1,4 +1,4 @@
-import datetime
+from datetime import datetime
 import os
 from astropy.io import fits
 from hardware.camera import CameraController

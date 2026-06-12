@@ -17,7 +17,7 @@ class ObjectSearch:
                  camera: CameraController, 
                  step_size_arcsec: float = 140.0,
                  max_steps: int = 100,
-                 exposure_s: float = 0.1,
+                 exposure_s: float = 0.5,
                  detection_threshold: int = 30000):
         """
         Initialize the spiral search.
@@ -43,16 +43,20 @@ class ObjectSearch:
         
     def object_detected(self, frame: np.ndarray) -> bool:
         """
-        Simple detection algorithm to determine if the object is in the image.
-        Currently checks if any pixel exceeds the detection threshold.
+        Check if the object is in the image using a sigma-based or absolute threshold.
+
+        The brightest pixel must exceed both 5σ above the mean (adapts to
+        background noise) and the absolute detection_threshold (filters noise
+        spikes at low exposure).
 
         Args:
             frame: 2D numpy array representing the camera image.
 
         Returns:
-            bool: True if the object is detected, False otherwise.
+            True if the object is detected, False otherwise.
         """
-        return frame.max() >= self.detection_threshold
+        sigma_threshold = frame.mean() + 5 * frame.std()
+        return frame.max() >= max(sigma_threshold, self.detection_threshold)
     
     def _spiral_directions(self):
         """
@@ -86,7 +90,7 @@ class ObjectSearch:
 
         # Check the current position first
         frame = self.camera.capture(self.exposure_s)
-        if self._object_detected(frame):
+        if self.object_detected(frame):
             logger.info('Object already in field of view')
             return True
 
@@ -96,7 +100,7 @@ class ObjectSearch:
             self.telescope.offset_arcsec(d_ra, d_dec)
             frame = self.camera.capture(self.exposure_s)
 
-            if self._object_detected(frame):
+            if self.object_detected(frame):
                 logger.info(f'Object found after {step+1} spiral steps')
                 return True
             logger.debug(f'Step {step+1}/{self.max_steps}: max={frame.max()}')

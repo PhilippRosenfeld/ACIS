@@ -26,8 +26,8 @@ logger.info("=== Metric comparison test ===")
 OUTPUT_DIR = r"D:\Measurements\Philipp\ACIS_test\metric_test"
 FOCUS_START = 7000
 FOCUS_END = 11000
-FOCUS_STEP = 500
-EXPOSURE_S = 0.05      # passend wählen damit kein Saturn-Saturation
+FOCUS_STEP = 250
+EXPOSURE_S = 0.1      # passend wählen damit kein Saturn-Saturation
 N_FRAMES = 3
 ROI_W, ROI_H = 2000, 2000
 
@@ -43,7 +43,7 @@ logger.info(f"Focuser at: {focuser.position}")
 
 camera = CameraController()
 camera.connect()
-camera.gain = 50
+camera.gain = 100
 
 # ROI um Bildzentrum
 center_x = (9576 - ROI_W) // 2

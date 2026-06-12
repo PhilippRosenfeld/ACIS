@@ -83,7 +83,7 @@ if __name__ == '__main__':
                                           camera=camera,
                                           step_size_arcsec=140,
                                           max_steps=100,
-                                          exposure_s=0.1,
+                                          exposure_s=optimal_exposure,
                                           detection_threshold=10000)
                 if obj_search.run():
                     logger.info("Target found via spiral search. Re-running auto-exposure.")
@@ -117,7 +117,7 @@ if __name__ == '__main__':
         
         #--------- Capture ----------
         if cfg['imagestacking']['enabled']:
-            frame_count = cfg['imagestacking']['frames']
+            frame_count = cfg['caputre']['frames']
         else:
             frame_count = 1
             

@@ -17,12 +17,11 @@ def test_region_splitting():
     images = np.random.randint(0, 65535, (5, 500, 500), dtype=np.uint16)
     stacker = ImageStacking(images, region_size=20)
     regions = stacker.region_splitting(images)
-    assert regions.shape == (5, 25, 25, 20, 20)
+    assert regions.shape == (5, 49, 49, 20, 20)
     
-    stacker = ImageStacking(images)
+    stacker = ImageStacking(images)  # default region_size=128
     regions = stacker.region_splitting(images)
-    
-    assert regions.shape == (5, 3, 3, 128, 128)
+    assert regions.shape == (5, 6, 6, 128, 128)
     
 def test_rank_images_ordering():
     np.random.seed(42)
@@ -31,7 +30,7 @@ def test_rank_images_ordering():
     images = np.array([sharp_frame, blurry_frame])
     stacker = ImageStacking(images, region_size=32, avg_frames=1)
     regions = stacker.region_splitting(images)
-    best_indices = stacker.rank_images(regions)
+    best_indices = stacker.rank_images(regions, images)   # ← frames Parameter
     assert np.all(best_indices[0] == 0), "Sharp frame should be ranked first"
     
 def test_stack_images():
@@ -42,10 +41,16 @@ def test_stack_images():
     stacker = ImageStacking(images, region_size=32, avg_frames=2)
     aligned = stacker.align()
     regions = stacker.region_splitting(aligned)
-    best_indices = stacker.rank_images(regions)
+    best_indices = stacker.rank_images(regions, aligned)   # ← frames Parameter
     stacked = stacker.stack_images(aligned, best_indices)
-    H_crop = (100 // 32) * 32
-    W_crop = (100 // 32) * 32
+    
+    R = 32
+    stride = R // 2
+    n_y = (100 - R) // stride + 1
+    H_crop = (n_y - 1) * stride + R
+    W_crop = H_crop  # symmetrisch
+    
+    assert stacked.shape == (H_crop, W_crop)
     assert np.allclose(stacked, base[:H_crop, :W_crop], atol=1000)
     
 def test_process_output_shape():
@@ -62,10 +67,16 @@ def test_feathering_zero():
     stacker = ImageStacking(images, region_size=32, avg_frames=2, feathering=0.0)
     result = stacker.process()
     
-    assert result.shape == (128, 128)
+    R = 32
+    stride = R // 2
+    n_y = (128 - R) // stride + 1
+    H_crop = (n_y - 1) * stride + R
+    
+    assert result.shape == (H_crop, H_crop)
     assert result.dtype == np.uint16
     assert result.min() >= 0 and result.max() <= 65535
-    
+
+
 def test_feathering_nonzero():
     np.random.seed(42)
     images = np.random.randint(0, 65535, (5, 128, 128), dtype=np.uint16)
@@ -78,7 +89,12 @@ def test_feathering_nonzero():
     result_no  = stacker_no_feather.process()
     result_yes = stacker_feather.process()
     
-    assert result_yes.shape == (128, 128)
+    R = 32
+    stride = R // 2
+    n_y = (128 - R) // stride + 1
+    H_crop = (n_y - 1) * stride + R
+    
+    assert result_yes.shape == (H_crop, H_crop)
     assert result_yes.dtype == np.uint16
     
     assert not np.array_equal(result_no, result_yes)

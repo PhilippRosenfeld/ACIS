@@ -17,10 +17,10 @@ hardware:
 autoexposure:
   exposure_min: 0.001 #Camera minimum: 0.001
   exposure_max: 1 #Camera maximum: 2
-  target_percentile: 90
-  target_fraction: 0.8
+  target_percentile: 99.5
+  target_fraction: 0.3
   max_iterations: 10
-  gain: 50
+  gain: 100
   object_search: true
 
 autofocus:
@@ -37,7 +37,7 @@ imagestacking:
   feathering: 1
 
 capture:
-  frames: 10
+  frames: 50
   output: 'D:\Measurements\Philipp\ACIS_test'
   roi_w: 2000
   roi_h: 2000

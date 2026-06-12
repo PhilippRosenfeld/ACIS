@@ -115,8 +115,18 @@ class CameraController:
         self.set_roi(0, 0, self._max_w, self._max_h, binning, image_type)
         frame = self.capture(exposure_s)
         
-        smoothed = cv2.GaussianBlur(frame, (5, 5), 0)
-        y, x = np.unravel_index(smoothed.argmax(), smoothed.shape)
+        # smoothing to eliminate hot pixels
+        smoothed = cv2.GaussianBlur(frame, (21, 21), 0)
+        
+        margin_x = self._max_w // 10
+        margin_y = self._max_h // 10
+        inner = smoothed.copy()
+        inner[:margin_y, :] = 0
+        inner[-margin_y:, :] = 0
+        inner[:, :margin_x] = 0
+        inner[:, -margin_x:] = 0
+        
+        y, x = np.unravel_index(inner.argmax(), inner.shape)
         
         roi_x = max(0, min(x - roi_w // 2, self._max_w - roi_w))
         roi_y = max(0, min(y - roi_h // 2, self._max_h - roi_h))

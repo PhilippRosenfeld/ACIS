@@ -68,9 +68,9 @@ class AutoExposure:
         """
         return np.percentile(frame, self.target_percentile)
 
-    def saturated(self, frame: np.ndarray, threshold: float = 0.95) -> bool:
+    def saturated(self, frame: np.ndarray, threshold: float = 0.95, max_saturated_fraction: float = 0.005) -> bool:
         """
-        Check whether any pixel in the frame is saturated.
+        Check whether a certain fraction of pixels in the frame are (over)saturated.
 
         A pixel is considered saturated if its value exceeds the given
         fraction of the sensor's maximum ADU value. Saturated frames
@@ -81,11 +81,13 @@ class AutoExposure:
             frame:      Captured image as a 2D numpy array.
             threshold:  Fraction of max_adu above which a pixel is
                         considered saturated (default: 0.95).
+            max_saturated_fraction: Maximum allowed fraction of saturated pixels (default: 0.005).
 
         Returns:
-            True if any pixel exceeds the saturation threshold.
+            True if the fraction of saturated pixels exceeds the maximum allowed fraction.
         """
-        return (frame >= (self.camera.max_adu * threshold)).any()
+        saturated_count = (frame >= (self.camera.max_adu * threshold)).sum()
+        return saturated_count / frame.size > max_saturated_fraction
 
     def adjust_exposure(self, current_brightness: float) -> float:
         """
@@ -126,10 +128,16 @@ class AutoExposure:
         """
         current_brightness = self.estimate_brightness(frame)
         if self.saturated(frame):
+            old = self.current_exposure
             self.current_exposure = max(self.current_exposure * 0.5, self.exposure_min)
+            logger.debug(f"SATURATED: brightness={current_brightness:.2f} ADU. "
+                         f"Halving exposure from {old:.4f}s to {self.current_exposure:.4f}s.")
             return False
         new_exposure = self.adjust_exposure(current_brightness)
         converged = abs(new_exposure - self.current_exposure) / self.current_exposure < 0.05
+        logger.debug(f"ADJUST: Brightness={current_brightness:.2f} ADU "
+                     f"Adjusting exposure from {self.current_exposure:.4f}s to {new_exposure:.4f}s. "
+                     f"converged={converged}")
         self.current_exposure = new_exposure
         return converged
 
