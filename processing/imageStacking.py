@@ -1,7 +1,7 @@
 import numpy as np
 import scipy.ndimage as ndi
 from skimage.registration import phase_cross_correlation
-from utils.metrics import laplacian_variance, tenengrad
+from utils.metrics import laplacian_variance, tenengrad, brenner, fft_high_frequency
 import cv2
 
 
@@ -32,7 +32,7 @@ class ImageStacking:
                            (default: 3).
             feathering:    Blend factor for feathering mask (0 = flat,
                            1 = full Hanning, default: 1).
-            metric:        Sharpness metric ('laplacian' or 'tenengrad').
+            metric:        Sharpness metric ('laplacian', 'tenengrad', 'brenner', or 'fft').
         """
         self.images = images
         self.region_size = region_size
@@ -112,6 +112,10 @@ class ImageStacking:
             return laplacian_variance(frame)
         elif self.metric == 'tenengrad':
             return tenengrad(frame)
+        elif self.metric == 'brenner':
+            return brenner(frame)
+        elif self.metric == 'fft':
+            return fft_high_frequency(frame)
         else:
             raise ValueError(f"Unsupported sharpness metric: {self.metric}")
 
@@ -119,35 +123,69 @@ class ImageStacking:
         """
         Rank frames by sharpness for each region and return the best frame indices.
 
-        Computes the Laplacian once per full frame, then computes the
-        variance over each overlapping region using the same stride as
-        region_splitting. This avoids redundant Laplacian computations
-        for overlapping pixels.
+        For Laplacian, Tenengrad, and Brenner: computes a per-pixel response
+        once per full frame and aggregates per region, avoiding redundant
+        computation for overlapping pixels.
+
+        For FFT: falls back to per-region evaluation (slow, intended only
+        for offline comparison).
 
         Args:
             regions: 5D array (N, n_y, n_x, region_size, region_size).
-                     Used only for shape information.
+                    Used only for shape information.
             frames:  Aligned frames (N, H, W).
 
         Returns:
             Best frame indices as a 3D array (avg_frames, n_y, n_x).
-            Entry [f, j, k] is the frame index of the f-th best frame
-            for region (j, k).
         """
         N, n_y, n_x, R, _ = regions.shape
         stride = R // 2
 
-        laplacians = np.empty_like(frames, dtype=np.float64)
-        for i in range(N):
-            laplacians[i] = cv2.Laplacian(frames[i], cv2.CV_64F)
+        if self.metric == 'laplacian':
+            per_pixel = np.empty_like(frames, dtype=np.float32)
+            for i in range(N):
+                per_pixel[i] = cv2.Laplacian(frames[i], cv2.CV_32F)
+            aggregate = lambda patch: patch.var(axis=(1, 2))
 
-        quality_matrix = np.empty((N, n_y, n_x), dtype=np.float64)
+        elif self.metric == 'tenengrad':
+            per_pixel = np.empty_like(frames, dtype=np.float32)
+            for i in range(N):
+                sx = cv2.Sobel(frames[i], cv2.CV_32F, 1, 0, ksize=3)
+                sy = cv2.Sobel(frames[i], cv2.CV_32F, 0, 1, ksize=3)
+                per_pixel[i] = np.sqrt(sx ** 2 + sy ** 2)
+            aggregate = lambda patch: patch.mean(axis=(1, 2))
+
+        elif self.metric == 'brenner':
+            per_pixel = np.empty_like(frames, dtype=np.float32)
+            for i in range(N):
+                f = frames[i].astype(np.float32)
+                d = np.zeros_like(f)
+                d[:, 2:] += (f[:, 2:] - f[:, :-2]) ** 2
+                d[2:, :] += (f[2:, :] - f[:-2, :]) ** 2
+                per_pixel[i] = d
+            aggregate = lambda patch: patch.sum(axis=(1, 2))
+
+        elif self.metric == 'fft_high_frequency':
+            # Slow fallback: evaluate per region
+            quality_matrix = np.empty((N, n_y, n_x), dtype=np.float32)
+            for i in range(N):
+                for j in range(n_y):
+                    for k in range(n_x):
+                        y0, x0 = j * stride, k * stride
+                        patch = frames[i, y0:y0+R, x0:x0+R]
+                        quality_matrix[i, j, k] = fft_high_frequency(patch)
+            ranked_indices = np.argsort(quality_matrix, axis=0)[::-1]
+            return ranked_indices[:self.frame_avg, :, :]
+
+        else:
+            raise ValueError(f"Unsupported sharpness metric: {self.metric}")
+
+        quality_matrix = np.empty((N, n_y, n_x), dtype=np.float32)
         for j in range(n_y):
             for k in range(n_x):
-                y0 = j * stride
-                x0 = k * stride
-                patch = laplacians[:, y0:y0+R, x0:x0+R]
-                quality_matrix[:, j, k] = patch.var(axis=(1, 2))
+                y0, x0 = j * stride, k * stride
+                patch = per_pixel[:, y0:y0+R, x0:x0+R]
+                quality_matrix[:, j, k] = aggregate(patch)
 
         ranked_indices = np.argsort(quality_matrix, axis=0)[::-1]
         return ranked_indices[:self.frame_avg, :, :]

@@ -6,7 +6,7 @@ from hardware.focuser import FocuserController
 import numpy as np
 import time
 import logging
-from utils.metrics import laplacian_variance, tenengrad
+from utils.metrics import laplacian_variance, tenengrad, brenner, fft_high_frequency
 
 
 logger = logging.getLogger('shared_logger')
@@ -23,7 +23,7 @@ class AutoFocus:
            decreases, then reverses and halves the step size. Repeats until
            the step size falls below min_step_size.
 
-    Sharpness is estimated using the variance of the Laplacian or the Tenengrad operator.
+    Sharpness is estimated using one of the following metrics: 'laplacian', 'tenengrad', 'brenner', or 'fft'.
     """
     
     def __init__(self, 
@@ -55,8 +55,9 @@ class AutoFocus:
             initial_step_size:  Starting step size for direction test and
                                 hill climbing. Defaults to 25% of the
                                 focuser's maximum step range.
-            metric:             Sharpness metric to use ('laplacian' or
-                                'tenengrad'). Defaults to 'laplacian'.
+            metric:             Sharpness metric to use ('laplacian',
+                                'tenengrad', 'brenner', 'fft').
+                                Defaults to 'laplacian'.
         """
         self.camera = camera
         self.focuser = focuser
@@ -117,6 +118,10 @@ class AutoFocus:
             return laplacian_variance(frame)
         elif self.metric == 'tenengrad':
             return tenengrad(frame)
+        elif self.metric == 'brenner':
+            return brenner(frame)
+        elif self.metric == 'fft':
+            return fft_high_frequency(frame)
         else:
             raise ValueError(f"Unsupported sharpness metric: {self.metric}")
 
