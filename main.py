@@ -182,6 +182,8 @@ if __name__ == '__main__':
                 hdu_processed.header['PP_USM'] = (True, 'Whether unsharp masking was applied')
             if cfg['postprocessing']['laplacian_pyramid']['enabled'] is True:
                 hdu_processed.header['PP_LPS'] = (True, 'Whether laplacian pyramid sharpening was applied')
+            if cfg['postprocessing']['histogram_stretching']['enabled'] is True:
+                hdu_processed.header['PP_HIST'] = (True, 'Whether histogram stretching was applied')
             
             processed_output_path = os.path.join(output_dir, f'postprocessing_{ts}.fits')
             hdu_processed.writeto(processed_output_path, overwrite=True)
@@ -206,7 +208,7 @@ if __name__ == '__main__':
             
         if cfg['meta']['profiler'] is True:
             profiler.disable()
-            profiler.dump_stats('pipeline_profile.prof')  # ← erst speichern
+            profiler.dump_stats('pipeline_profile.prof')  # erst speichern
             stats = pstats.Stats('pipeline_profile.prof')
             stats.sort_stats('cumulative')
             stats.print_stats('autofocus|autoexposure|imageStacking|postprocessing')

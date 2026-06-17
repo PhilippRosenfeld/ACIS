@@ -1,7 +1,7 @@
 meta:
   debug : true
   profiler : true
-  metric: 'laplacian' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
+  metric: 'brenner' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
 
 hardware:
   telescope:
@@ -48,23 +48,29 @@ postprocessing:
   enabled: true
   denoising:
     enabled: true
-    method: 'non-local-means' #options: 'non-local-means', 'bilateral'
+    method: 'bilateral' #options: 'nlm', 'bilateral'
     #bilateral parameters
-    bilateral_d: 9
-    bilateral_sigma_color: 0.1
-    bilateral_sigma_space: 9
+    bilateral_d: 5
+    bilateral_sigma_color: 0.05
+    bilateral_sigma_space: 5
     #non-local-means parameters
-    nlm_h: 10
+    nlm_h: 1000
     nlm_template_window: 7
     nlm_search_window: 21
   unsharp_masking:
-    enabled: true
-    strength: 1.5
-    blur_radius: 3
+    enabled: false
+    strength: 0.5
+    blur_radius: 7
   laplacian_pyramid:
+    enabled: false
+    levels: 4
+    weights: [0.8, 1.5, 2.0, 1.2]
+  histogram_stretching:
     enabled: true
-    levels: 3
-    weights: [1.5, 1.2, 0.8]
+    method: 'asinh' #options: 'asinh', 'linear'
+    low_pct: 2.0
+    high_pct: 99.9
+    beta: 10
 
 stationInformation:
   location:

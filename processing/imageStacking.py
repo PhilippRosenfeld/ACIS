@@ -19,7 +19,7 @@ class ImageStacking:
                  region_size: int = 128,
                  avg_frames: int = 3,
                  feathering: float = 1,
-                 metric='laplacian'):
+                 metric='brenner'):
         """
         Initialize the ImageStacking processor.
 
@@ -165,7 +165,7 @@ class ImageStacking:
                 per_pixel[i] = d
             aggregate = lambda patch: patch.sum(axis=(1, 2))
 
-        elif self.metric == 'fft_high_frequency':
+        elif self.metric == 'fft':
             # Slow fallback: evaluate per region
             quality_matrix = np.empty((N, n_y, n_x), dtype=np.float32)
             for i in range(N):

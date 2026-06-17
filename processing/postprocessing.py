@@ -1,5 +1,10 @@
 import numpy as np
 import cv2
+from utils.logger import setup_logger
+
+
+logger = setup_logger()
+logger.info("=== Post-processing module loaded ===")
 
 class PostProcessing:
     """
@@ -37,19 +42,24 @@ class PostProcessing:
             Denoised image as a 2D uint16 array.
         """
         
-        # uint16 → float32 normalisiert auf 0-1
-        img_float = img.astype(np.float32) / 65535.0
-        
         if(method == 'bilateral'):
+            img_float = img.astype(np.float32) / 65535.0
             filtered = cv2.bilateralFilter(img_float, self.cfg['denoising']['bilateral_d'], self.cfg['denoising']['bilateral_sigma_color'], self.cfg['denoising']['bilateral_sigma_space'])
+            return (filtered * 65535).astype(np.uint16)
         elif(method == 'nlm'):
-            img_8bit = (img_float * 255).astype(np.uint8)
-            filtered = cv2.fastNlMeansDenoising(img_8bit, None, self.cfg['denoising']['nlm_h'], self.cfg['denoising']['nlm_template_window'], self.cfg['denoising']['nlm_search_window'])
-            filtered = filtered.astype(np.float32) / 255.0
+            filtered = cv2.fastNlMeansDenoising(
+                img, None,
+                h=[self.cfg['denoising']['nlm_h']],
+                templateWindowSize=self.cfg['denoising']['nlm_template_window'],
+                searchWindowSize=self.cfg['denoising']['nlm_search_window'],
+                normType=cv2.NORM_L1
+            )
+            return filtered
         else:
+            logger.warning(f"Unknown denoising method '{method}', returning unchanged")
             return img
 
-        return (filtered * 65535).astype(np.uint16)
+
 
     def apply_unsharp_masking(self, img: np.ndarray, strength: float = 1, blur_radius: int = 3) -> np.ndarray:
         """
@@ -123,6 +133,36 @@ class PostProcessing:
         
         result = np.clip(result, 0, 1)
         return (result * 65535).astype(np.uint16)
+    
+    def apply_lin_stretch(self, img, low_pct=2.0, high_pct=99.9):
+        """
+        Linear stretching
+        Rescales pixel values to enhance contrast. 
+        The low and high percentiles are mapped to 0 and 65535, 
+        respectively, with linear interpolation in between.
+        Args:
+            img: Input image as a 2D uint16 array.
+            low_pct: lower percentile (default: 2.0)
+            high_pct: upper percentile (default: 99.9)
+        """
+        img_float = img.astype(np.float32)
+        lo = np.percentile(img_float, low_pct)
+        hi = np.percentile(img_float, high_pct)
+        stretched = (img_float - lo) / (hi - lo)
+        stretched = np.clip(stretched, 0, 1)
+        return (stretched * 65535).astype(np.uint16)
+    
+    def apply_asinh_stretch(self, img, beta=10):
+        """
+        Asinh stretching
+        Compresses bright areas, enhances faint details.
+        Args:
+            img: Input image as a 2D uint16 array.
+            beta: stretching factor (higher = more aggressive). Typical range 5–20 (default: 10).
+        """
+        img_float = img.astype(np.float32) / 65535.0
+        stretched = np.arcsinh(img_float * beta) / np.arcsinh(beta)
+        return (stretched * 65535).astype(np.uint16)
 
     def process(self, img: np.ndarray) -> np.ndarray:
         """
@@ -140,20 +180,38 @@ class PostProcessing:
         """
 
         if self.cfg['denoising']['enabled']:
+            logger.info("Applying denoising...")
             img = self.apply_denoising(
                 img,
                 method=self.cfg['denoising']['method']
             )
         if self.cfg['unsharp_masking']['enabled']:
+            logger.info("Applying unsharp masking...")
             img = self.apply_unsharp_masking(
                 img,
                 strength=self.cfg['unsharp_masking']['strength'],
                 blur_radius=self.cfg['unsharp_masking']['blur_radius']
             )
-        if self.cfg['laplacian_pyramid_sharpening']['enabled']:
+        if self.cfg['laplacian_pyramid']['enabled']:
+            logger.info("Applying laplacian pyramid sharpening...")
             img = self.apply_laplacian_pyramid_sharpening(
                 img,
-                levels=self.cfg['laplacian_pyramid_sharpening']['levels'],
-                weights=self.cfg['laplacian_pyramid_sharpening']['weights']
+                levels=self.cfg['laplacian_pyramid']['levels'],
+                weights=self.cfg['laplacian_pyramid']['weights']
             )
+            
+        if self.cfg['histogram_stretching']['enabled']:
+            logger.info("Applying histogram stretching...")
+            if self.cfg['histogram_stretching']['method'] == 'lin':
+                img = self.apply_lin_stretch(
+                    img,
+                    low_pct=self.cfg['histogram_stretching']['low_pct'],
+                    high_pct=self.cfg['histogram_stretching']['high_pct']
+                )
+            elif self.cfg['histogram_stretching']['method'] == 'asinh':
+                img = self.apply_asinh_stretch(
+                    img,
+                    beta=self.cfg['histogram_stretching']['beta']
+                )
+
         return img
