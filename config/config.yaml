@@ -20,7 +20,8 @@ autoexposure:
   target_percentile: 99.5
   target_fraction: 0.3
   max_iterations: 10
-  gain: 100
+  pre_gain: 300
+  post_gain: 100
   object_search: true
 
 autofocus:
@@ -32,12 +33,12 @@ autofocus:
 
 imagestacking:
   enabled: true
+  frames: 50
   region_size: 64
   avg_frames: 5
   feathering: 1
 
 capture:
-  frames: 50
   output: 'D:\Measurements\Philipp\ACIS_test'
   roi_w: 2000
   roi_h: 2000

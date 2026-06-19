@@ -48,7 +48,6 @@ if __name__ == '__main__':
         #Generate Wrappers
         camera = CameraController()
         camera.connect()
-        camera.gain = cfg['autoexposure']['gain']
         focuser = FocuserController(ascom.focuser)
         telescope = TelescopeController(ascom.telescope)
         
@@ -66,6 +65,7 @@ if __name__ == '__main__':
             logger.info(f"Auto ROI set to {roi_w}x{roi_h} at ({x},{y})")
         
         #---------- First AutoExposure ----------
+        camera.gain = cfg['autoexposure']['pre_gain']
         ae = AutoExposure(camera=camera, 
                         exposure_min=cfg['autoexposure']['exposure_min'],
                         exposure_max=cfg['autoexposure']['exposure_max'],
@@ -95,6 +95,7 @@ if __name__ == '__main__':
         logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
+        camera.gain = cfg['autoexposure']['post_gain']
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
         logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
         
@@ -117,7 +118,7 @@ if __name__ == '__main__':
         
         #--------- Capture ----------
         if cfg['imagestacking']['enabled']:
-            frame_count = cfg['caputre']['frames']
+            frame_count = cfg['imagestacking']['frames']
         else:
             frame_count = 1
             
@@ -147,6 +148,7 @@ if __name__ == '__main__':
             
         #--------- Save result with metadata ----------
         hdu = fits.PrimaryHDU(result)
+        hdu.header['METRIC']   = (cfg['meta']['metric'], 'Sharpness metric used for autofocus and stacking')
         hdu.header['EXPTIME']  = (optimal_exposure, 'Exposure time in seconds')
         hdu.header['GAIN']     = (camera.gain, 'Camera gain')
         hdu.header['INSTRUME'] = (camera.name, 'Camera model')

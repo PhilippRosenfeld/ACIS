@@ -1,5 +1,5 @@
 import logging
-import time
+import cv2
 import numpy as np
 from hardware.telescope import TelescopeController
 from hardware.camera import CameraController
@@ -43,20 +43,39 @@ class ObjectSearch:
         
     def object_detected(self, frame: np.ndarray) -> bool:
         """
-        Check if the object is in the image using a sigma-based or absolute threshold.
+        Detect an extended bright object in the frame.
 
-        The brightest pixel must exceed both 5σ above the mean (adapts to
-        background noise) and the absolute detection_threshold (filters noise
-        spikes at low exposure).
+        Two criteria must both be met:
+        1. Sufficient contrast between peak brightness and background.
+        Filters out diffuse sky brightness (moonlight, light pollution).
+        2. Sufficient area of bright pixels.
+        Filters out hot pixels, cosmic ray hits, and point sources (stars).
+
+        The frame is smoothed before evaluation to suppress single-pixel
+        artifacts while preserving extended objects.
 
         Args:
             frame: 2D numpy array representing the camera image.
 
         Returns:
-            True if the object is detected, False otherwise.
+            True if an extended bright object is detected, False otherwise.
         """
-        sigma_threshold = frame.mean() + 5 * frame.std()
-        return frame.max() >= max(sigma_threshold, self.detection_threshold)
+        min_contrast_ratio = 1.5  # Peak must be at least 1.5x background
+        min_bright_pixels = 500    # At least 50 pixels above threshold
+        
+        smoothed = cv2.GaussianBlur(frame.astype(np.float32), (21, 21), 0)
+        
+        # 1: sufficient contrast between peak and background
+        background = np.median(smoothed)
+        peak = smoothed.max()
+        contrast_ok = peak > background * min_contrast_ratio
+        
+        # 2: sufficient area of bright pixels
+        bright_threshold = background + (peak - background) * 0.3
+        bright_count = (smoothed > bright_threshold).sum()
+        area_ok = bright_count > min_bright_pixels
+        
+        return contrast_ok and area_ok
     
     def _spiral_directions(self):
         """

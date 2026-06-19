@@ -146,11 +146,13 @@ class AutoFocus:
             -1 if it improves in the negative direction,
              0 if step_size < min_step_size (converged).
         """
-        logger.debug(f"Direction test start at position: {position} with starting step size: {step_size}")
+        plateau_threshold = 0.05  # If both neighbors are within 5% of center, consider it a plateau
+        
         step_size = step_size or self.initial_step_size
+        logger.debug(f"Direction test start at position: {position} with starting step size: {step_size}")
         if step_size < self.min_step_size:
             logger.debug(f"Direction test converged at position: {position} with current step size: {step_size}")
-            return 0  # Converged
+            return 0, step_size  # Converged
         
         if sharpness_center is None:
             sharpness_center = self.measure_sharpness(position)
@@ -158,10 +160,17 @@ class AutoFocus:
         sharpness_down = self.measure_sharpness(position - step_size)
 
         if sharpness_up > sharpness_center and sharpness_up > sharpness_down:
-            return 1  # Move up
+            return 1, step_size  # Move up
         elif sharpness_down > sharpness_center and sharpness_down > sharpness_up:
-            return -1  # Move down
+            return -1, step_size  # Move down
         else:
+            rel_up = abs(sharpness_up - sharpness_center) / sharpness_center
+            rel_down = abs(sharpness_down - sharpness_center) / sharpness_center
+            
+            if rel_up < plateau_threshold and rel_down < plateau_threshold:
+                logger.debug(f"Plateau detected at {position}: rel_up={rel_up:.3f}, rel_down={rel_down:.3f}, terminating")
+                return 0, step_size  # Converged
+            
             return self._direction_test(position, step_size // 2, sharpness_center)  # Reduce step size and test again
         
     def hill_climb(self, start_pos: int, step_size: int = None) -> tuple:
@@ -176,7 +185,7 @@ class AutoFocus:
         sharpness differences between positions decrease, more frames are
         averaged to maintain a reliable signal-to-noise ratio. The number
         of frames scales as initial_step_size / step_size * n_frames,
-        capped at 4 * n_frames.
+        capped at 2 * n_frames. \TODO: evaluate if it makes sense or useless
 
         Args:
             start_pos:  Starting focuser position in steps.
@@ -190,11 +199,11 @@ class AutoFocus:
         step_size = step_size or self.initial_step_size
         best_sharpness = self.measure_sharpness(start_pos)
         best_pos = start_pos
-        direction = self._direction_test(start_pos, step_size, best_sharpness)
+        direction, step_size = self._direction_test(start_pos, step_size, best_sharpness)
 
         while step_size >= self.min_step_size:
             adaptive_frames = max(self.n_frames, int(self.initial_step_size / max(step_size, 1)) * self.n_frames)
-            adaptive_frames = min(adaptive_frames, self.n_frames * 4)
+            adaptive_frames = min(adaptive_frames, self.n_frames * 2)
             
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
             new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
