@@ -11,11 +11,15 @@ from utils.configManager import load_config
 from astropy.io import fits
 from datetime import datetime, timezone
 from utils.logger import setup_logger
+from processing.debayer import debayer_sequence
+from processing.colorCorrection import channel_weights, apply_color_correction
+from utils.atmosphere import airmass
 import cProfile
 import pstats
 #import io
 import os
 import zwoasi as asi 
+
 
 if __name__ == '__main__':
     #---------- Setup ----------
@@ -47,7 +51,7 @@ if __name__ == '__main__':
         
         #Generate Wrappers
         camera = CameraController()
-        camera.connect()
+        camera.connect(camera_name=cfg['hardware'].get('camera_name'))
         focuser = FocuserController(ascom.focuser)
         telescope = TelescopeController(ascom.telescope)
         
@@ -131,7 +135,10 @@ if __name__ == '__main__':
                 if attempt == 2:
                     logger.error(f"Image capture failed after 3 attempts: {str(e)}.")
                     raise
-        
+                
+        if camera.is_color:
+            images = debayer_sequence(images, camera.bayer_pattern)
+
         #--------- Image Stacking ----------
         if cfg['imagestacking']['enabled']:
             stacker = ImageStacking(images=images,
@@ -146,8 +153,25 @@ if __name__ == '__main__':
         else:
             result = images[0]
             
-        #--------- Save result with metadata ----------
         hdu = fits.PrimaryHDU(result)
+            
+        #--------- Color correction ----------
+        if camera.is_color:
+            altitude = cfg['stationInformation']['location']['altitude'] / 1000  #m to km
+            X = airmass(altitude)
+            weights = channel_weights(X,
+                                    station_height_km=altitude,
+                                    A0=0.1, #TODO: check if A0 & alpha is correct
+                                    alpha=1.3)
+            result = apply_color_correction(result, weights)
+            logger.info(f"Color correction: alt={altitude:.1f}°, X={X:.2f}, "
+                        f"w_R={weights[0]:.3f}, w_B={weights[2]:.3f}")
+
+            hdu.header['AIRMASS'] = (round(X, 3), 'Airmass at capture')
+            hdu.header['WB_R']    = (round(weights[0], 4), 'Model white balance weight R')
+            hdu.header['WB_B']    = (round(weights[2], 4), 'Model white balance weight B')
+            
+        #--------- Save result with metadata ----------
         hdu.header['METRIC']   = (cfg['meta']['metric'], 'Sharpness metric used for autofocus and stacking')
         hdu.header['EXPTIME']  = (optimal_exposure, 'Exposure time in seconds')
         hdu.header['GAIN']     = (camera.gain, 'Camera gain')

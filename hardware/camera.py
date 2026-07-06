@@ -27,13 +27,41 @@ class CameraController:
         self._max_w = None    
         self._max_h = None
         
-    def connect(self):
+    def connect(self, camera_name: str = None):
+        """
+        Connect to a ZWO camera. If camera_name is given, selects the camera
+        whose name contains the string (e.g. '385' or '6200'), otherwise
+        connects to the first camera found.
+        Args:
+        camera_name: Substring to match against detected camera names
+                     (default: None = first camera).
+
+        Raises:
+        RuntimeError: If no cameras are detected or no camera matches
+                      camera_name.
+        """
+
         libraryFilePath = os.getenv('ZWO_ASI_LIB')
         if not libraryFilePath:
             libraryFilePath = r"C:\Program Files\ASIStudio\ASICamera2.dll"
 
         asi.init(libraryFilePath)
-        self._cam = asi.Camera(0)
+        
+        num_cameras = asi.get_num_cameras()
+        if num_cameras == 0:
+            raise RuntimeError("No ZWO cameras detected")
+        
+        cameras = asi.list_cameras()
+        
+        if camera_name is not None:
+            matches = [i for i, name in enumerate(cameras) if camera_name in name]
+            if not matches:
+                raise RuntimeError(f"No camera matching '{camera_name}' found. Detected: {cameras}")
+            camera_id = matches[0]
+        else:
+            camera_id = 0
+        
+        self._cam = asi.Camera(camera_id=camera_id)
         self._cam.default_timeout = 10000
         
         props = self._cam.get_camera_property()
@@ -46,13 +74,18 @@ class CameraController:
         self.max_adu = 2 ** props['BitDepth'] - 1
         self.name = props['Name']
         
+        # Color properties for OSC cameras (e.g. ASI385MC)
+        self.is_color = bool(props['IsColorCam'])
+        self.bayer_pattern = props['BayerPattern'] if self.is_color else None
+        
         controls = self._cam.get_controls()
         exp_min_us = controls['Exposure']['MinValue']
         exp_max_us = controls['Exposure']['MaxValue']
         self.exposure_limits = (exp_min_us / 1_000_000, exp_max_us / 1_000_000)  # µs → s
 
 
-        logger.info(f'Connected to camera: {self.name}')
+        logger.info(f'Connected to camera: {self.name} '
+                        f'({"color, Bayer pattern " + str(self.bayer_pattern) if self.is_color else "mono"})')
         logger.debug(f'Exposure limits: {self.exposure_limits[0]*1000:.3f}ms to {self.exposure_limits[1]:.1f}s')
 
         

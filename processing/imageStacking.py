@@ -24,7 +24,7 @@ class ImageStacking:
         Initialize the ImageStacking processor.
 
         Args:
-            images:        Captured frames as a 3D array (N, H, W).
+            images: (N, H, W) Mono  or  (N, H, W, 3) RGB.
             region_size:   Size of square regions for quality ranking
                            (default: 128 pixels). Adjacent regions
                            overlap by region_size // 2.
@@ -39,6 +39,10 @@ class ImageStacking:
         self.frame_avg = avg_frames
         self.feathering = feathering
         self.metric = metric
+        self.is_color = False  # This will be set based on camera properties
+    def _analysis_channel(self, frames):
+        """Green channel for color data, identity for mono"""
+        return frames[...,1] if self.is_color else frames
 
     def align(self) -> np.ndarray:
         """
@@ -52,21 +56,26 @@ class ImageStacking:
         Returns:
             Aligned frames as a 3D array (N, H, W).
         """
+        analysis = self._analysis_channel(self.images)
         sharpness = [self.__measure_quality(frame) for frame in self.images]
         ref_idx = np.argmax(sharpness)
 
-        H, W = self.images[0].shape
+        H, W = analysis[0].shape
         y0, y1 = H // 4, 3 * H // 4
         x0, x1 = W // 4, 3 * W // 4
-        ref_patch = self.images[ref_idx][y0:y1, x0:x1]
+        ref_patch = analysis[ref_idx][y0:y1, x0:x1]
 
         for i in range(len(self.images)):
             if i == ref_idx:
                 continue
-            frame_patch = self.images[i][y0:y1, x0:x1]
-            offset, _, _ = phase_cross_correlation(ref_patch, frame_patch)
-            self.images[i] = ndi.shift(self.images[i], shift=offset, order=1)
-
+            offset, _, _ = phase_cross_correlation(ref_patch,
+                                                   analysis[i][y0:y1, x0:x1])
+            if self.is_color:
+                # same shift for all 3 channels
+                self.images[i] = ndi.shift(self.images[i],
+                                           shift=(*offset, 0), order=1)
+            else:
+                self.images[i] = ndi.shift(self.images[i], shift=offset, order=1)
         return self.images
 
     def region_splitting(self, frames: np.ndarray) -> np.ndarray:
@@ -140,6 +149,9 @@ class ImageStacking:
         """
         N, n_y, n_x, R, _ = regions.shape
         stride = R // 2
+        
+        if self.is_color:
+            frames = self._analysis_channel(frames)
 
         if self.metric == 'laplacian':
             per_pixel = np.empty_like(frames, dtype=np.float32)
@@ -194,6 +206,31 @@ class ImageStacking:
         """
         Assemble the final image by averaging the best frames per overlapping region.
 
+        For mono data (N, H, W), stacks directly. For color data (N, H, W, 3),
+        stacks each channel separately using the same best_indices, ensuring
+        all channels are built from identical frame selections (avoids color
+        artifacts at detail edges).
+
+        Args:
+            frames:       Aligned frames (N, H, W) or (N, H, W, 3).
+            best_indices: Best frame indices (avg_frames, n_y, n_x).
+
+        Returns:
+            Stacked image as uint16, (H_crop, W_crop) or (H_crop, W_crop, 3).
+        """
+        if not self.is_color:
+            return self._stack_single(frames, best_indices)
+
+        channels = [self._stack_single(frames[..., c], best_indices)
+                    for c in range(3)]
+        return np.stack(channels, axis=-1)
+
+
+    def _stack_single(self, frames: np.ndarray, best_indices: np.ndarray) -> np.ndarray:
+        """
+        Stack a single-channel frame stack (N, H, W) using overlapping tiles
+        with Hanning-weighted blending.
+
         Uses stride = region_size // 2 (50% overlap). The Hanning mask
         weights each region's contribution, peaking in the centre and
         falling to zero at the edges. Overlapping regions compensate each
@@ -201,13 +238,6 @@ class ImageStacking:
 
         The output is normalised by the accumulated mask weights to ensure
         correct brightness regardless of feathering strength.
-
-        Args:
-            frames:       Aligned frames (N, H, W).
-            best_indices: Best frame indices (avg_frames, n_y, n_x).
-
-        Returns:
-            Stacked image as a 2D uint16 array (H_crop, W_crop).
         """
         R = self.region_size
         stride = R // 2

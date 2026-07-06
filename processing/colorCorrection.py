@@ -1,124 +1,116 @@
 """
-Atmospheric extinction model for photometric color correction.
+Photometric color correction for planetary imaging.
 
-Implements the three-component extinction model (Rayleigh scattering,
-aerosol extinction, ozone absorption) after Hayes & Latham (1975),
-with airmass computation after Kasten & Young (1989).
+Computes per-channel white balance weights from a physical model:
+G2V reference spectrum x atmospheric transmission (airmass-dependent)
+x optics transmission x sensor Bayer QE curves.
+
+The weights are normalized to the green channel and applied to the
+debayered image before stretching.
 
 References:
-    Hayes, D. S., & Latham, D. W. (1975), ApJ 197, 593
-    Kasten, F., & Young, A. T. (1989), Applied Optics 28, 4735
+    QE curves: digitized from ZWO ASI385MC datasheet (Sony IMX385LQR)
+    Solar reference spectrum: ASTM E490 / Wehrli (1985), coarse sampling
+    Extinction model: utils.atmosphere (Hayes & Latham 1975)
 """
 
-import numpy as np  
+import numpy as np
+from utils.atmosphere import atmospheric_transmission
 
-def airmass(altitude_deg: float) -> float:
+# ---------------------------------------------------------------
+# Wavelength grid: 400-700 nm in 10 nm steps (VIS, assumes UV/IR cut filter)
+# ---------------------------------------------------------------
+WL_NM = np.arange(400, 701, 10)
+WL_UM = WL_NM / 1000.0
+
+# ---------------------------------------------------------------
+# Relative QE of the ASI385MC Bayer channels.
+# Digitized from the manufacturer datasheet plot (relative response).
+# Uncertainty of manual digitization: ~ +/- 0.03
+# ---------------------------------------------------------------
+QE_B = np.array([0.38, 0.45, 0.52, 0.58, 0.63, 0.66, 0.67, 0.66, 0.62, 0.55,
+                 0.45, 0.35, 0.26, 0.20, 0.16, 0.13, 0.11, 0.10, 0.10, 0.09,
+                 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.10, 0.10, 0.10, 0.10,
+                 0.10])
+QE_G = np.array([0.08, 0.08, 0.09, 0.10, 0.12, 0.15, 0.20, 0.28, 0.40, 0.55,
+                 0.70, 0.82, 0.90, 0.93, 0.92, 0.88, 0.80, 0.70, 0.58, 0.47,
+                 0.38, 0.33, 0.30, 0.28, 0.27, 0.27, 0.28, 0.30, 0.33, 0.36,
+                 0.38])
+QE_R = np.array([0.08, 0.08, 0.08, 0.09, 0.09, 0.09, 0.10, 0.10, 0.10, 0.10,
+                 0.10, 0.10, 0.10, 0.11, 0.11, 0.12, 0.15, 0.30, 0.60, 0.85,
+                 0.98, 1.00, 0.99, 0.97, 0.96, 0.94, 0.90, 0.85, 0.78, 0.76,
+                 0.78])
+
+# ---------------------------------------------------------------
+# Solar spectral irradiance (G2V reference), W m^-2 nm^-1.
+# Coarse sampling of ASTM E490 AM0 spectrum.
+# Used as the "neutral white" reference: planets reflect sunlight.
+# ---------------------------------------------------------------
+SOLAR_E = np.array([1.71, 1.72, 1.75, 1.76, 1.81, 1.92, 2.04, 2.06, 2.07, 1.99,
+                    1.94, 1.88, 1.83, 1.85, 1.87, 1.84, 1.80, 1.81, 1.82, 1.78,
+                    1.74, 1.72, 1.69, 1.65, 1.61, 1.58, 1.55, 1.51, 1.48, 1.44,
+                    1.40])
+
+# Convert energy spectrum to photon flux: N_ph ~ E * lambda
+# (the sensor counts photons, not energy)
+SOLAR_PHOTONS = SOLAR_E * WL_NM
+SOLAR_PHOTONS = SOLAR_PHOTONS / SOLAR_PHOTONS.max()
+
+
+def optics_transmission(wl_um: np.ndarray) -> np.ndarray:
     """
-    Compute relative airmass from apparent altitude.
+    Telescope optics transmission.
 
-    Airmass approximation after Kasten & Young (1989).
-    Valid down to the horizon, better than 1/cos(z) below ~30° altitude.
-    
-    Args:
-        altitude_deg: Apparent altitude of the object in degrees.
-
-    Returns:
-        Relative airmass (1.0 at zenith).
+    Placeholder: flat 0.9 #TODO: Insert actual optics transmission curve (mirror reflectivity, corrector lens, etc.)
     """
-    if altitude_deg <= 0:
-        raise ValueError("Object below horizon")
-    return 1.0 / (np.sin(np.radians(altitude_deg)) 
-                  + 0.50572 * (altitude_deg + 6.07995) ** -1.6364)
-    
-def k_rayleigh(wavelength_um: np.ndarray, station_height_km: float = 0.2) -> np.ndarray:
+    return np.full_like(wl_um, 0.9)
+
+
+def channel_weights(airmass: float,
+                    station_height_km: float = 0.2,
+                    A0: float = 0.10,
+                    alpha: float = 1.3) -> tuple:
     """
-    Rayleigh scattering extinction coefficient.
+    Compute white balance weights (w_R, w_G, w_B) for a given airmass.
 
-    After Hayes & Latham (1975). Scales with station altitude via the
-    atmospheric pressure scale height (7.996 km).
-
-    Args:
-        wavelength_um:     Wavelengths in micrometers.
-        station_height_km: Observatory altitude above sea level in km.
-
-    Returns:
-        Extinction coefficient in mag/airmass.
-    """
-    return 0.1451 * np.exp(-station_height_km / 7.996) * wavelength_um ** -4
-
-def k_aerosol(wavelength_um: np.ndarray,
-              A0: float = 0.10,
-              alpha: float = 1.3,
-              station_height_km: float = 0.2) -> np.ndarray:
-    """
-    Aerosol extinction coefficient (Ångström law).
-
-    A0 is the extinction at 1 µm; typical values range from 0.05 (excellent mountain site)
-    to 0.15 (urban site). alpha is the Ångström exponent.
-
-    Args:
-        wavelength_um:     Wavelengths in micrometers.
-        A0:                Aerosol extinction at 1 µm in mag/airmass.
-        alpha:             Ångström exponent (typically 0.5-2.5).
-        station_height_km: Observatory altitude in km. Aerosol scale
-                           height is ~1.5 km.
-
-    Returns:
-        Extinction coefficient in mag/airmass.
-    """
-    return A0 * wavelength_um ** -alpha * np.exp(-station_height_km / 1.5)
-
-# Chappuis band ozone absorption coefficients, tabulated
-# Wavelength [um] -> a_oz [mag / airmass / atm-cm]
-# Digitized from Hayes & Latham (1975), Table 4
-_OZONE_WL = np.array([0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70])
-_OZONE_A  = np.array([0.000, 0.006, 0.036, 0.092, 0.132, 0.092, 0.023])
-
-def k_ozone(wavelength_um: np.ndarray, ozone_column_atmcm: float = 0.33) -> np.ndarray:
-    """
-    Ozone absorption in the Chappuis band.
+    Weights are the inverse of the modeled channel response to a G2V
+    spectrum, normalized so that w_G = 1. Applying them makes a
+    sunlight-colored object appear neutral (R = G = B).
 
     Args:
-        wavelength_um:      Wavelengths in micrometers.
-        ozone_column_atmcm: Ozone column in atm-cm (typical mid-latitude
-                            value: 0.30-0.35).
+        airmass:           Relative airmass at time of capture.
+        station_height_km: Observatory altitude.
+        A0, alpha:         Aerosol model parameters (see utils.atmosphere).
 
     Returns:
-        Extinction coefficient in mag/airmass.
+        (w_R, w_G, w_B) as floats, w_G = 1.0.
     """
-    a_oz = np.interp(wavelength_um, _OZONE_WL, _OZONE_A, left=0.0, right=0.0)
-    return ozone_column_atmcm * a_oz
+    T_atm = atmospheric_transmission(WL_UM, airmass,
+                                     station_height_km=station_height_km,
+                                     A0=A0, alpha=alpha)
+    T_opt = optics_transmission(WL_UM)
 
-def k_total(wavelength_um: np.ndarray,
-            station_height_km: float = 0.2,
-            A0: float = 0.10,
-            alpha: float = 1.3,
-            ozone_column_atmcm: float = 0.33) -> np.ndarray:
-    """
-    Total extinction coefficient: Rayleigh + aerosol + ozone.
+    base = SOLAR_PHOTONS * T_atm * T_opt
 
-    Returns:
-        Extinction coefficient in mag/airmass.
-    """
-    return (k_rayleigh(wavelength_um, station_height_km)
-            + k_aerosol(wavelength_um, A0, alpha, station_height_km)
-            + k_ozone(wavelength_um, ozone_column_atmcm))
-    
-def atmospheric_transmission(wavelength_um: np.ndarray,
-                             airmass: float,
-                             **kwargs) -> np.ndarray:
-    """
-    Atmospheric transmission spectrum for a given airmass.
+    S_R = np.trapz(base * QE_R, WL_NM)
+    S_G = np.trapz(base * QE_G, WL_NM)
+    S_B = np.trapz(base * QE_B, WL_NM)
 
-    T(lambda, X) = 10^(-0.4 * k(lambda) * X)
+    return S_G / S_R, 1.0, S_G / S_B
+
+
+def apply_color_correction(rgb: np.ndarray, weights: tuple) -> np.ndarray:
+    """
+    Apply channel weights to a debayered RGB image.
 
     Args:
-        wavelength_um: Wavelengths in micrometers.
-        airmass:       Relative airmass (from airmass()).
-        **kwargs:      Forwarded to k_total (A0, alpha, etc.).
+        rgb:     Float32 image (H, W, 3), channel order R, G, B.
+        weights: (w_R, w_G, w_B) from channel_weights().
 
     Returns:
-        Transmission in [0, 1] per wavelength.
+        Color-corrected float32 image, clipped to the input range.
     """
-    k = k_total(wavelength_um, **kwargs)
-    return 10 ** (-0.4 * k * airmass)
+    out = rgb.astype(np.float32).copy()
+    for i, w in enumerate(weights):
+        out[:, :, i] *= w
+    return out

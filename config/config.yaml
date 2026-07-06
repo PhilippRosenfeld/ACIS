@@ -9,6 +9,7 @@ hardware:
     device_number: 0
   camera:
     address: "127.0.0.1:11111"
+    camera_name: '385' #385 -> OSC, 6200 -> Mono, null -> first found camera
     device_number: 0
   focuser:
     address: "127.0.0.1:11112"
@@ -17,8 +18,8 @@ hardware:
 autoexposure:
   exposure_min: 0.001 #Camera minimum: 0.001
   exposure_max: 1 #Camera maximum: 2
-  target_percentile: 99.5
-  target_fraction: 0.3
+  target_percentile: 99.99
+  target_fraction: 0.9
   max_iterations: 10
   pre_gain: 300
   post_gain: 100
@@ -44,6 +45,9 @@ capture:
   roi_h: 2000
   roi_x: -1
   roi_y: -1
+
+colorCorrection:
+  enabled: true
 
 postprocessing:
   enabled: true
