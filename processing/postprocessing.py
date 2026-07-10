@@ -42,22 +42,36 @@ class PostProcessing:
             Denoised image as a 2D uint16 array.
         """
         
-        if(method == 'bilateral'):
+        if method == 'bilateral':
             img_float = img.astype(np.float32) / 65535.0
-            filtered = cv2.bilateralFilter(img_float, self.cfg['denoising']['bilateral_d'], self.cfg['denoising']['bilateral_sigma_color'], self.cfg['denoising']['bilateral_sigma_space'])
+            filtered = cv2.bilateralFilter(
+                img_float,
+                self.cfg['denoising']['bilateral_d'],
+                self.cfg['denoising']['bilateral_sigma_color'],
+                self.cfg['denoising']['bilateral_sigma_space']
+            )
             return (filtered * 65535).astype(np.uint16)
-        elif(method == 'nlm'):
-                if self._is_color(img):
-                    out = np.empty_like(img)
-                    for c in range(img.shape[2]):
-                        out[:, :, c] = cv2.fastNlMeansDenoising(
-                            img[:, :, c], None,
-                            h=[self.cfg['denoising']['nlm_h']],
-                            templateWindowSize=self.cfg['denoising']['nlm_template_window'],
-                            searchWindowSize=self.cfg['denoising']['nlm_search_window'],
-                            normType=cv2.NORM_L1
-                        )
-                    return out
+
+        elif method == 'nlm':
+            if self._is_color(img):
+                out = np.empty_like(img)
+                for c in range(img.shape[2]):
+                    out[:, :, c] = cv2.fastNlMeansDenoising(
+                        img[:, :, c],
+                        h=[float(self.cfg['denoising']['nlm_h'])],
+                        templateWindowSize=self.cfg['denoising']['nlm_template_window'],
+                        searchWindowSize=self.cfg['denoising']['nlm_search_window'],
+                        normType=cv2.NORM_L1
+                    )
+                return out
+            return cv2.fastNlMeansDenoising(
+                        img[:, :, c],
+                        h=[float(self.cfg['denoising']['nlm_h'])],
+                        templateWindowSize=self.cfg['denoising']['nlm_template_window'],
+                        searchWindowSize=self.cfg['denoising']['nlm_search_window'],
+                        normType=cv2.NORM_L1
+                    )
+
         else:
             logger.warning(f"Unknown denoising method '{method}', returning unchanged")
             return img

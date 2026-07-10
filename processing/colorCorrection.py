@@ -92,9 +92,9 @@ def channel_weights(airmass: float,
 
     base = SOLAR_PHOTONS * T_atm * T_opt
 
-    S_R = np.trapz(base * QE_R, WL_NM)
-    S_G = np.trapz(base * QE_G, WL_NM)
-    S_B = np.trapz(base * QE_B, WL_NM)
+    S_R = np.trapezoid(base * QE_R, WL_NM)
+    S_G = np.trapezoid(base * QE_G, WL_NM)
+    S_B = np.trapezoid(base * QE_B, WL_NM)
 
     return S_G / S_R, 1.0, S_G / S_B
 

@@ -21,8 +21,8 @@ autoexposure:
   target_percentile: 99.99
   target_fraction: 0.9
   max_iterations: 10
-  pre_gain: 300
-  post_gain: 100
+  search_gain: 300
+  capture_gain: 100
   object_search: true
 
 autofocus:

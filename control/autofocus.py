@@ -185,7 +185,7 @@ class AutoFocus:
         sharpness differences between positions decrease, more frames are
         averaged to maintain a reliable signal-to-noise ratio. The number
         of frames scales as initial_step_size / step_size * n_frames,
-        capped at 2 * n_frames. \TODO: evaluate if it makes sense or useless
+        capped at 2 * n_frames. TODO: evaluate if it makes sense or useless
 
         Args:
             start_pos:  Starting focuser position in steps.

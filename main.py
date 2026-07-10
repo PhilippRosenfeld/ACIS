@@ -19,6 +19,17 @@ import pstats
 #import io
 import os
 import zwoasi as asi 
+import numpy as np
+
+def make_hdu(img: np.ndarray, is_color: bool) -> fits.PrimaryHDU:
+    """
+    Build a FITS HDU from a pipeline result.
+
+    Color images (H, W, 3) are stored as (3, H, W) per FITS convention
+    so viewers like DS9 interpret the channel axis correctly.
+    """
+    data = np.moveaxis(img, -1, 0) if is_color else img
+    return fits.PrimaryHDU(data)
 
 
 if __name__ == '__main__':
@@ -69,7 +80,7 @@ if __name__ == '__main__':
             logger.info(f"Auto ROI set to {roi_w}x{roi_h} at ({x},{y})")
         
         #---------- First AutoExposure ----------
-        camera.gain = cfg['autoexposure']['pre_gain']
+        camera.gain = cfg['autoexposure']['search_gain']
         ae = AutoExposure(camera=camera, 
                         exposure_min=cfg['autoexposure']['exposure_min'],
                         exposure_max=cfg['autoexposure']['exposure_max'],
@@ -88,7 +99,8 @@ if __name__ == '__main__':
                                           step_size_arcsec=140,
                                           max_steps=100,
                                           exposure_s=optimal_exposure,
-                                          detection_threshold=10000)
+                                          min_contrast_ratio=1.5,
+                                          min_bright_pixels=500)
                 if obj_search.run():
                     logger.info("Target found via spiral search. Re-running auto-exposure.")
                     optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
@@ -99,7 +111,6 @@ if __name__ == '__main__':
         logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
-        camera.gain = cfg['autoexposure']['post_gain']
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
         logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
         
@@ -117,6 +128,7 @@ if __name__ == '__main__':
         logger.info(f"Final focuser position: {focuser.position}")
         
         #---------- Second AutoExposure ----------
+        camera.gain = cfg['autoexposure']['capture_gain']
         optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
@@ -153,25 +165,29 @@ if __name__ == '__main__':
         else:
             result = images[0]
             
-        hdu = fits.PrimaryHDU(result)
-            
         #--------- Color correction ----------
         if camera.is_color:
+            obj_altitude = ascom.telescope.get_altitude() #maybe .Altitude
             altitude = cfg['stationInformation']['location']['altitude'] / 1000  #m to km
-            X = airmass(altitude)
+            X = airmass(obj_altitude)
             weights = channel_weights(X,
                                     station_height_km=altitude,
                                     A0=0.1, #TODO: check if A0 & alpha is correct
                                     alpha=1.3)
             result = apply_color_correction(result, weights)
-            logger.info(f"Color correction: alt={altitude:.1f}°, X={X:.2f}, "
-                        f"w_R={weights[0]:.3f}, w_B={weights[2]:.3f}")
+            result = np.clip(result, 0, 65535).astype(np.uint16)   # zurück zu uint16
 
+            logger.info(f"Color correction: alt={obj_altitude:.1f}°, X={X:.2f}, "
+                        f"w_R={weights[0]:.3f}, w_B={weights[2]:.3f}")
+            
+        #--------- Save result with metadata ----------
+        hdu = make_hdu(result, is_color=camera.is_color) 
+        
+        if camera.is_color:
             hdu.header['AIRMASS'] = (round(X, 3), 'Airmass at capture')
             hdu.header['WB_R']    = (round(weights[0], 4), 'Model white balance weight R')
             hdu.header['WB_B']    = (round(weights[2], 4), 'Model white balance weight B')
-            
-        #--------- Save result with metadata ----------
+        
         hdu.header['METRIC']   = (cfg['meta']['metric'], 'Sharpness metric used for autofocus and stacking')
         hdu.header['EXPTIME']  = (optimal_exposure, 'Exposure time in seconds')
         hdu.header['GAIN']     = (camera.gain, 'Camera gain')
@@ -199,7 +215,7 @@ if __name__ == '__main__':
             pp_result = post_processor.process(result)
             logger.info("Post-processing completed")
             
-            hdu_processed = fits.PrimaryHDU(pp_result)
+            hdu_processed = make_hdu(pp_result, is_color=camera.is_color)
             hdu_processed.header = hdu.header.copy()
             hdu_processed.header['POSTPROC'] = (True, 'Whether post-processing was applied')
             if cfg['postprocessing']['denoising']['enabled'] is True:

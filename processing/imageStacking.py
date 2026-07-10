@@ -39,7 +39,8 @@ class ImageStacking:
         self.frame_avg = avg_frames
         self.feathering = feathering
         self.metric = metric
-        self.is_color = False  # This will be set based on camera properties
+        self.is_color = (images.ndim == 4)
+        
     def _analysis_channel(self, frames):
         """Green channel for color data, identity for mono"""
         return frames[...,1] if self.is_color else frames
@@ -57,7 +58,7 @@ class ImageStacking:
             Aligned frames as a 3D array (N, H, W).
         """
         analysis = self._analysis_channel(self.images)
-        sharpness = [self.__measure_quality(frame) for frame in self.images]
+        sharpness = [self.__measure_quality(frame) for frame in analysis]
         ref_idx = np.argmax(sharpness)
 
         H, W = analysis[0].shape
@@ -149,9 +150,6 @@ class ImageStacking:
         """
         N, n_y, n_x, R, _ = regions.shape
         stride = R // 2
-        
-        if self.is_color:
-            frames = self._analysis_channel(frames)
 
         if self.metric == 'laplacian':
             per_pixel = np.empty_like(frames, dtype=np.float32)
@@ -279,6 +277,7 @@ class ImageStacking:
             Stacked image as a 2D uint16 array.
         """
         aligned = self.align()
-        regions = self.region_splitting(aligned)
-        quality = self.rank_images(regions, aligned)
+        analysis = self._analysis_channel(aligned)
+        regions = self.region_splitting(analysis)
+        quality = self.rank_images(regions, analysis)
         return self.stack_images(aligned, quality)

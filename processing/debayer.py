@@ -15,10 +15,10 @@ import numpy as np
 # of the *output*; the mapping below is the empirically correct one
 # for zwoasi raw output. VERIFY against a known-color target once!
 _BAYER_TO_CV2 = {
-    0: cv2.COLOR_BayerRG2RGB_EA,  # ASI_BAYER_RG
-    1: cv2.COLOR_BayerBG2RGB_EA,  # ASI_BAYER_BG
-    2: cv2.COLOR_BayerGR2RGB_EA,  # ASI_BAYER_GR
-    3: cv2.COLOR_BayerGB2RGB_EA,  # ASI_BAYER_GB
+    0: cv2.COLOR_BayerBG2RGB_EA,  # ASI_BAYER_RG (RGGB sensor) → OpenCV "BG"
+    1: cv2.COLOR_BayerRG2RGB_EA,  # ASI_BAYER_BG → OpenCV "RG"
+    2: cv2.COLOR_BayerGB2RGB_EA,  # ASI_BAYER_GR → OpenCV "GB"
+    3: cv2.COLOR_BayerGR2RGB_EA,  # ASI_BAYER_GB → OpenCV "GR"
 }
 
 
