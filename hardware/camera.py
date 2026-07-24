@@ -61,7 +61,7 @@ class CameraController:
         else:
             camera_id = 0
         
-        self._cam = asi.Camera(camera_id=camera_id)
+        self._cam = asi.Camera(camera_id)
         self._cam.default_timeout = 10000
         
         props = self._cam.get_camera_property()

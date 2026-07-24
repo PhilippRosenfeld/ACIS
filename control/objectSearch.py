@@ -61,7 +61,7 @@ class ObjectSearch:
             True if an extended bright object is detected, False otherwise.
         """
         min_contrast_ratio = 1.5  # Peak must be at least 1.5x background
-        min_bright_pixels = 500    # At least 50 pixels above threshold
+        min_bright_pixels = frame.size * 0.005 # At least 0.5% of pixels must be bright \TODO:evaluate correct coefficient
         
         smoothed = cv2.GaussianBlur(frame.astype(np.float32), (21, 21), 0)
         

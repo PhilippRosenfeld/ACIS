@@ -62,7 +62,7 @@ if __name__ == '__main__':
         
         #Generate Wrappers
         camera = CameraController()
-        camera.connect(camera_name=cfg['hardware'].get('camera_name'))
+        camera.connect(camera_name=cfg['hardware']['camera'].get('camera_name'))
         focuser = FocuserController(ascom.focuser)
         telescope = TelescopeController(ascom.telescope)
         
@@ -166,16 +166,16 @@ if __name__ == '__main__':
             result = images[0]
             
         #--------- Color correction ----------
-        if camera.is_color:
-            obj_altitude = ascom.telescope.get_altitude() #maybe .Altitude
+        if camera.is_color and cfg['color_correction']['enabled']:
+            obj_altitude = ascom.telescope.Altitude #maybe .Altitude
             altitude = cfg['stationInformation']['location']['altitude'] / 1000  #m to km
             X = airmass(obj_altitude)
             weights = channel_weights(X,
                                     station_height_km=altitude,
                                     A0=0.1, #TODO: check if A0 & alpha is correct
                                     alpha=1.3)
-            result = apply_color_correction(result, weights)
-            result = np.clip(result, 0, 65535).astype(np.uint16)   # zurück zu uint16
+            result_postcc = apply_color_correction(result, weights)
+            result_postcc = np.clip(result_postcc, 0, 65535).astype(np.uint16)   # zurück zu uint16
 
             logger.info(f"Color correction: alt={obj_altitude:.1f}°, X={X:.2f}, "
                         f"w_R={weights[0]:.3f}, w_B={weights[2]:.3f}")
@@ -207,6 +207,11 @@ if __name__ == '__main__':
         output_path = os.path.join(output_dir, f'captured_{ts}.fits')
         hdu.writeto(output_path, overwrite=True)
         logger.info(f"Result saved to {output_path}")
+        
+        output_path_postcc = os.path.join(output_dir, f'captured_postcc{ts}.fits')
+        hdu.writeto(output_path_postcc, overwrite=True)
+        logger.info(f"Post color correction result saved to {output_path_postcc}")
+        
         
         #--------- Post-Processing ----------
         if cfg['postprocessing']['enabled']:
