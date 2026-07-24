@@ -21,7 +21,6 @@ from utils.atmosphere import atmospheric_transmission
 # Wavelength grid: 400-700 nm in 10 nm steps (VIS, assumes UV/IR cut filter)
 # ---------------------------------------------------------------
 WL_NM = np.arange(400, 701, 10)
-WL_UM = WL_NM / 1000.0
 
 # ---------------------------------------------------------------
 # Relative QE of the ASI385MC Bayer channels.
@@ -57,13 +56,26 @@ SOLAR_PHOTONS = SOLAR_E * WL_NM
 SOLAR_PHOTONS = SOLAR_PHOTONS / SOLAR_PHOTONS.max()
 
 
-def optics_transmission(wl_um: np.ndarray) -> np.ndarray:
-    """
-    Telescope optics transmission.
+# Reflectivity of ALIH10A coating, digitized from manufacturer data
+# Uncertainty ±2% from manual digitization
+COATING_WL = np.arange(400, 701, 10, dtype=float)  # nm
+COATING_R  = np.array([
+    0.69, 0.76, 0.82, 0.86, 0.89, 0.91, 0.92, 0.92, 0.92, 0.91,
+    0.90, 0.89, 0.87, 0.86, 0.85, 0.83, 0.82, 0.80, 0.79, 0.78,
+    0.78, 0.78, 0.79, 0.80, 0.82, 0.84, 0.85, 0.86, 0.87, 0.88,
+    0.88
+])
 
-    Placeholder: flat 0.9 #TODO: Insert actual optics transmission curve (mirror reflectivity, corrector lens, etc.)
+def optics_transmission(wavelength_nm, n_reflections=2):
     """
-    return np.full_like(wl_um, 0.9)
+    Telescope optics transmission from mirror reflectivity.
+    
+    Args:
+        wavelength_nm:  Wavelength in nm.
+        n_reflections:  Number of mirror surfaces (default: 2 for Cassegrain).
+    """
+    R = np.interp(wavelength_nm, COATING_WL, COATING_R)
+    return R ** n_reflections
 
 
 def channel_weights(airmass: float,
@@ -85,10 +97,10 @@ def channel_weights(airmass: float,
     Returns:
         (w_R, w_G, w_B) as floats, w_G = 1.0.
     """
-    T_atm = atmospheric_transmission(WL_UM, airmass,
+    T_atm = atmospheric_transmission(WL_NM, airmass,
                                      station_height_km=station_height_km,
                                      A0=A0, alpha=alpha)
-    T_opt = optics_transmission(WL_UM)
+    T_opt = optics_transmission(WL_NM)
 
     base = SOLAR_PHOTONS * T_atm * T_opt
 

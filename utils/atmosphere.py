@@ -30,7 +30,7 @@ def airmass(altitude_deg: float) -> float:
     return 1.0 / (np.sin(np.radians(altitude_deg)) 
                   + 0.50572 * (altitude_deg + 6.07995) ** -1.6364)
     
-def k_rayleigh(wavelength_um: np.ndarray, station_height_km: float = 0.2) -> np.ndarray:
+def k_rayleigh(wavelength_nm: np.ndarray, station_height_km: float = 0.2) -> np.ndarray:
     """
     Rayleigh scattering extinction coefficient.
 
@@ -38,16 +38,17 @@ def k_rayleigh(wavelength_um: np.ndarray, station_height_km: float = 0.2) -> np.
     atmospheric pressure scale height (7.996 km).
 
     Args:
-        wavelength_um:     Wavelengths in micrometers.
+        wavelength_nm:     Wavelengths in nanometers.
         station_height_km: Observatory altitude above sea level in km.
 
     Returns:
         Extinction coefficient in mag/airmass.
     """
-    return 0.1451 * np.exp(-station_height_km / 7.996) * wavelength_um ** -4
+    return 0.1451 * (510.0 / wavelength_nm)**4 * np.exp(-station_height_km / 7.996)
 
-def k_aerosol(wavelength_um: np.ndarray,
-              A0: float = 0.10,
+
+def k_aerosol(wavelength_nm: np.ndarray,
+              aod_550: float = 0.10,
               alpha: float = 1.3,
               station_height_km: float = 0.2) -> np.ndarray:
     """
@@ -57,8 +58,8 @@ def k_aerosol(wavelength_um: np.ndarray,
     to 0.15 (urban site). alpha is the Ångström exponent.
 
     Args:
-        wavelength_um:     Wavelengths in micrometers.
-        A0:                Aerosol extinction at 1 µm in mag/airmass.
+        wavelength_nm:     Wavelengths in nanometers.
+        aod_550:           Aerosol optical depth at 550 nm.
         alpha:             Ångström exponent (typically 0.5-2.5).
         station_height_km: Observatory altitude in km. Aerosol scale
                            height is ~1.5 km.
@@ -66,30 +67,38 @@ def k_aerosol(wavelength_um: np.ndarray,
     Returns:
         Extinction coefficient in mag/airmass.
     """
-    return A0 * wavelength_um ** -alpha * np.exp(-station_height_km / 1.5)
+    return 1.0857 * aod_550 * (550.0 / wavelength_nm)**alpha * np.exp(-station_height_km / 1.5) #A0 ->aod_550
+    #return A0 * wavelength_nm ** -alpha * np.exp(-station_height_km / 1.5)
 
-# Chappuis band ozone absorption coefficients, tabulated
-# Wavelength [um] -> a_oz [mag / airmass / atm-cm]
-# Digitized from Hayes & Latham (1975), Table 4
-_OZONE_WL = np.array([0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70])
-_OZONE_A  = np.array([0.000, 0.006, 0.036, 0.092, 0.132, 0.092, 0.023])
 
-def k_ozone(wavelength_um: np.ndarray, ozone_column_atmcm: float = 0.33) -> np.ndarray:
+
+def k_ozone(wavelength_nm: np.ndarray, ozone_column_atmcm: float = 0.33) -> np.ndarray:
     """
     Ozone absorption in the Chappuis band.
 
     Args:
-        wavelength_um:      Wavelengths in micrometers.
+        wavelength_nm:      Wavelengths in nanometers.
         ozone_column_atmcm: Ozone column in atm-cm (typical mid-latitude
                             value: 0.30-0.35).
 
     Returns:
         Extinction coefficient in mag/airmass.
     """
-    a_oz = np.interp(wavelength_um, _OZONE_WL, _OZONE_A, left=0.0, right=0.0)
-    return ozone_column_atmcm * a_oz
+    # Chappuis band ozone absorption coefficients, tabulated
+    # Wavelength [nm] -> a_oz [mag / airmass / atm-cm]
+    # Digitized from Hayes & Latham (1975), Table 4
+    _OZONE_WL = np.array([400, 410, 420, 430, 440, 450, 460, 470, 480, 490,
+                  500, 510, 520, 530, 540, 550, 560, 570, 580, 590,
+                  600, 610, 620, 630, 640, 650, 660, 670, 680, 690,
+                  700])
+    _OZONE_A  = np.array([0.000, 0.000, 0.001, 0.002, 0.003, 0.006, 0.009, 0.014, 0.021, 0.028,
+                  0.036, 0.044, 0.054, 0.065, 0.077, 0.092, 0.108, 0.122, 0.131, 0.123,
+                  0.132, 0.125, 0.116, 0.108, 0.098, 0.092, 0.082, 0.065, 0.044, 0.032,
+                  0.023])
 
-def k_total(wavelength_um: np.ndarray,
+    return ozone_column_atmcm * np.interp(wavelength_nm, _OZONE_WL, _OZONE_A, left=0.0, right=0.0)
+
+def k_total(wavelength_nm: np.ndarray,
             station_height_km: float = 0.2,
             A0: float = 0.10,
             alpha: float = 1.3,
@@ -100,11 +109,11 @@ def k_total(wavelength_um: np.ndarray,
     Returns:
         Extinction coefficient in mag/airmass.
     """
-    return (k_rayleigh(wavelength_um, station_height_km)
-            + k_aerosol(wavelength_um, A0, alpha, station_height_km)
-            + k_ozone(wavelength_um, ozone_column_atmcm))
+    return (k_rayleigh(wavelength_nm, station_height_km)
+            + k_aerosol(wavelength_nm, A0, alpha, station_height_km)
+            + k_ozone(wavelength_nm, ozone_column_atmcm))
     
-def atmospheric_transmission(wavelength_um: np.ndarray,
+def atmospheric_transmission(wavelength_nm: np.ndarray,
                              airmass: float,
                              **kwargs) -> np.ndarray:
     """
@@ -113,12 +122,12 @@ def atmospheric_transmission(wavelength_um: np.ndarray,
     T(lambda, X) = 10^(-0.4 * k(lambda) * X)
 
     Args:
-        wavelength_um: Wavelengths in micrometers.
+        wavelength_nm: Wavelengths in nanometers.
         airmass:       Relative airmass (from airmass()).
         **kwargs:      Forwarded to k_total (A0, alpha, etc.).
 
     Returns:
         Transmission in [0, 1] per wavelength.
     """
-    k = k_total(wavelength_um, **kwargs)
+    k = k_total(wavelength_nm, **kwargs)
     return 10 ** (-0.4 * k * airmass)
