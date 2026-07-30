@@ -16,10 +16,10 @@ from processing.colorCorrection import channel_weights, apply_color_correction
 from utils.atmosphere import airmass
 import cProfile
 import pstats
-#import io
 import os
 import zwoasi as asi 
 import numpy as np
+import time
 
 def make_hdu(img: np.ndarray, is_color: bool) -> fits.PrimaryHDU:
     """
@@ -37,7 +37,9 @@ if __name__ == '__main__':
     cfg = load_config()
     profiler = cProfile.Profile()
     
-    logger = setup_logger(debug=cfg['meta']['debug'])
+    logger = setup_logger(debug=cfg['meta']['debug'], 
+                      log_dir=cfg['capture']['output'],
+                      tag=f"roi{cfg['capture']['roi_w']}_g{cfg['autoexposure']['search_gain']}")
     logger.info("Application started")
     
     try:
@@ -80,6 +82,7 @@ if __name__ == '__main__':
             logger.info(f"Auto ROI set to {roi_w}x{roi_h} at ({x},{y})")
         
         #---------- First AutoExposure ----------
+        t_ae_start = time.perf_counter()
         camera.gain = cfg['autoexposure']['search_gain']
         ae = AutoExposure(camera=camera, 
                         exposure_min=cfg['autoexposure']['exposure_min'],
@@ -88,6 +91,7 @@ if __name__ == '__main__':
                         target_fraction=cfg['autoexposure']['target_fraction'])
         
         optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
+        logger.info(f"[TIMING] AE (first): {time.perf_counter()-t_ae_start:.2f}s")
       
         #--------- Object Search (optional) ----------
         if optimal_exposure >= cfg['autoexposure']['exposure_max']:
@@ -111,6 +115,8 @@ if __name__ == '__main__':
         logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
+        t_af_start = time.perf_counter()
+
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
         logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
         
@@ -126,6 +132,7 @@ if __name__ == '__main__':
 
         af.run()
         logger.info(f"Final focuser position: {focuser.position}")
+        logger.info(f"[TIMING] AutoFocus: {time.perf_counter()-t_af_start:.2f}s")
         
         #---------- Second AutoExposure ----------
         camera.gain = cfg['autoexposure']['capture_gain']
@@ -133,6 +140,8 @@ if __name__ == '__main__':
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- Capture ----------
+        t_cap_start = time.perf_counter()
+
         if cfg['imagestacking']['enabled']:
             frame_count = cfg['imagestacking']['frames']
         else:
@@ -148,10 +157,15 @@ if __name__ == '__main__':
                     logger.error(f"Image capture failed after 3 attempts: {str(e)}.")
                     raise
                 
+        logger.info(f"[TIMING] Capture: {time.perf_counter()-t_cap_start:.2f}s")
+        
         if camera.is_color:
             images = debayer_sequence(images, camera.bayer_pattern)
+            
 
         #--------- Image Stacking ----------
+        t_stack_start = time.perf_counter()
+
         if cfg['imagestacking']['enabled']:
             stacker = ImageStacking(images=images,
                                     region_size=cfg['imagestacking']['region_size'], 
@@ -162,6 +176,7 @@ if __name__ == '__main__':
             logger.info("Starting image stacking process")
             result = stacker.process()
             logger.info("Image stacking completed")
+            logger.info(f"[TIMING] Stacking: {time.perf_counter()-t_stack_start:.2f}s")
         else:
             result = images[0]
             
