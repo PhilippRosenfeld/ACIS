@@ -2,6 +2,7 @@ from hardware.camera import CameraController
 import numpy as np
 import time
 import logging
+import cv2
 
 logger = logging.getLogger('shared_logger')
 
@@ -27,6 +28,7 @@ class AutoExposure:
         initial_exposure: float = None,
         target_percentile: int = 90,
         target_fraction: float = 0.5,
+        measurement_roi_fraction=0.3
     ):
         """
         Initialize the AutoExposure controller.
@@ -52,42 +54,47 @@ class AutoExposure:
         self.max_adu = camera.max_adu
         self.target_percentile = target_percentile
         self.target_fraction = target_fraction
+        self.measurement_roi_fraction = measurement_roi_fraction
+
+        
+    def _find_measurement_roi(self, frame):
+        """
+        Locate a sub-region around the brightest (smoothed) area of the
+        frame, sized relative to the frame dimensions. This keeps the
+        AE brightness metric focused on the object rather than being
+        diluted by background (small object) or dominated only by the
+        saturated core (large object).
+        """
+        blurred = cv2.GaussianBlur(frame.astype(np.float32), (15, 15), 0)
+        cy, cx = np.unravel_index(np.argmax(blurred), blurred.shape)
+
+        h, w = frame.shape
+        roi_size = int(min(h, w) * self.measurement_roi_fraction)
+        half = roi_size // 2
+
+        y0, y1 = max(0, cy - half), min(h, cy + half)
+        x0, x1 = max(0, cx - half), min(w, cx + half)
+        return frame[y0:y1, x0:x1]
 
     def estimate_brightness(self, frame: np.ndarray) -> float:
         """
-        Estimate the brightness of a frame using a histogram percentile.
-
-        Using a high percentile (e.g. 90th) focuses on the bright regions
-        of the image (the planet), ignoring the dark sky background.
-
-        Args:
-            frame:  Captured image as a 2D numpy array.
-
-        Returns:
-            The target_percentile-th percentile of pixel values.
+        Measure brightness within the object-centered ROI rather than
+        the full frame, so the metric is not diluted by background
+        pixels or skewed by the object's absolute size in the frame.
         """
-        return np.percentile(frame, self.target_percentile)
+        roi = self._find_measurement_roi(frame)
+        return np.percentile(roi, self.target_percentile)
 
-    def saturated(self, frame: np.ndarray, threshold: float = 0.95, max_saturated_fraction: float = 0.005) -> bool:
+    def saturated(self, frame, max_saturated_fraction=0.005):
         """
-        Check whether a certain fraction of pixels in the frame are (over)saturated.
-
-        A pixel is considered saturated if its value exceeds the given
-        fraction of the sensor's maximum ADU value. Saturated frames
-        cannot be used for proportional brightness control because the
-        true brightness is unknown.
-
-        Args:
-            frame:      Captured image as a 2D numpy array.
-            threshold:  Fraction of max_adu above which a pixel is
-                        considered saturated (default: 0.95).
-            max_saturated_fraction: Maximum allowed fraction of saturated pixels (default: 0.005).
-
-        Returns:
-            True if the fraction of saturated pixels exceeds the maximum allowed fraction.
+        Checks for saturation within the object-centered measurement ROI,
+        consistent with estimate_brightness(). Saturation outside the ROI
+        (e.g. a bright star elsewhere in frame) is intentionally ignored,
+        since it does not affect exposure of the target object.
         """
-        saturated_count = (frame >= (self.camera.max_adu * threshold)).sum()
-        return saturated_count / frame.size > max_saturated_fraction
+        roi = self._find_measurement_roi(frame)
+        saturated_fraction = np.mean(roi >= self.max_adu * 0.98)
+        return saturated_fraction > max_saturated_fraction
 
     def adjust_exposure(self, current_brightness: float) -> float:
         """

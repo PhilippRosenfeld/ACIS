@@ -20,6 +20,7 @@ autoexposure:
   exposure_max: 1 #Camera maximum: 2
   target_percentile: 99.99
   target_fraction: 0.9
+  measurement_roi_fraction: 0.3
   max_iterations: 10
   search_gain: 300
   capture_gain: 100
