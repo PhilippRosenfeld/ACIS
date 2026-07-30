@@ -31,6 +31,16 @@ def make_hdu(img: np.ndarray, is_color: bool) -> fits.PrimaryHDU:
     data = np.moveaxis(img, -1, 0) if is_color else img
     return fits.PrimaryHDU(data)
 
+def set_gain_and_flush(camera, new_gain, flush_frames=2, flush_exposure=0.01, settle_s=0.1):
+    """
+    Set camera gain and discard a few frames afterward to avoid
+    transitional/stale frames that were captured while the sensor
+    was still settling to the new gain value.
+    """
+    camera.gain = new_gain
+    time.sleep(settle_s)
+    for _ in range(flush_frames):
+        camera.capture(flush_exposure)  # discard result
 
 if __name__ == '__main__':
     #---------- Setup ----------
@@ -83,7 +93,7 @@ if __name__ == '__main__':
         
         #---------- First AutoExposure ----------
         t_ae_start = time.perf_counter()
-        camera.gain = cfg['autoexposure']['search_gain']
+        set_gain_and_flush(camera, cfg['autoexposure']['search_gain'])
         ae = AutoExposure(camera=camera, 
                         exposure_min=cfg['autoexposure']['exposure_min'],
                         exposure_max=cfg['autoexposure']['exposure_max'],
@@ -135,7 +145,8 @@ if __name__ == '__main__':
         logger.info(f"[TIMING] AutoFocus: {time.perf_counter()-t_af_start:.2f}s")
         
         #---------- Second AutoExposure ----------
-        camera.gain = cfg['autoexposure']['capture_gain']
+        set_gain_and_flush(camera, cfg['autoexposure']['capture_gain'])
+
         optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
