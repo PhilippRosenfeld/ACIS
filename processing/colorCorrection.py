@@ -59,11 +59,11 @@ SOLAR_PHOTONS = SOLAR_PHOTONS / SOLAR_PHOTONS.max()
 # Reflectivity of ALIH10A coating, digitized from manufacturer data
 # Uncertainty ±2% from manual digitization
 COATING_WL = np.arange(400, 701, 10, dtype=float)  # nm
-COATING_R  = np.array([
-    0.69, 0.76, 0.82, 0.86, 0.89, 0.91, 0.92, 0.92, 0.92, 0.91,
-    0.90, 0.89, 0.87, 0.86, 0.85, 0.83, 0.82, 0.80, 0.79, 0.78,
-    0.78, 0.78, 0.79, 0.80, 0.82, 0.84, 0.85, 0.86, 0.87, 0.88,
-    0.88
+COATING_R = np.array([
+    0.69, 0.72, 0.80, 0.86, 0.89, 0.90, 0.91, 0.92, 0.92, 0.92,
+    0.92, 0.91, 0.90, 0.89, 0.88, 0.86, 0.84, 0.82, 0.80, 0.78,
+    0.77, 0.77, 0.78, 0.79, 0.80, 0.82, 0.84, 0.85, 0.86, 0.87,
+    0.88,
 ])
 
 def optics_transmission(wavelength_nm, n_reflections=2):
