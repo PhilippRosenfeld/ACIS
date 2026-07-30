@@ -23,7 +23,7 @@ def tenengrad(frame: np.ndarray) -> float:
         frame: 2D numpy array (single image or region)
 
     Returns:
-        Mean squared gradient magnitude — higher is sharper.
+        Sum of squared gradient magnitudes — higher is sharper.
     """
     gx = cv2.Sobel(frame, cv2.CV_64F, 1, 0)
     gy = cv2.Sobel(frame, cv2.CV_64F, 0, 1)

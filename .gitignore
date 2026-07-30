@@ -26,3 +26,7 @@ coverage.xml
 
 af_debug/
 graph.py
+metricEval.py
+graphics/
+pp_benchmark.py
+metric_crop_comparison.csv
