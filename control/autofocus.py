@@ -173,23 +173,37 @@ class AutoFocus:
             
             return self._direction_test(position, step_size // 2, sharpness_center)  # Reduce step size and test again
         
-    def hill_climb(self, start_pos: int, step_size: int = None) -> tuple:
+    def hill_climb(self, 
+                   start_pos: int, 
+                   step_size: int = None, 
+                   improvement_threshold: float = 0.02, 
+                   plateau_threshold: float = 0.05) -> tuple:
         """
         Find the sharpest focuser position via adaptive hill climbing.
 
-        Moves in the direction determined by _direction_test. When sharpness
-        decreases, reverses direction and halves the step size for finer
-        search. Stops when step_size falls below min_step_size.
+            Uses a three-way comparison at each step:
+        - relative improvement above `improvement_threshold`: continue
+          in the same direction, keep step size
+        - relative decrease below `-plateau_threshold`: reverse
+          direction and halve step size
+        - otherwise (within noise floor): halve step size without
+          reversing direction, avoiding unnecessary direction changes
+          from noisy measurements near the optimum
         
         Frame averaging adapts to step size: as steps get smaller and
         sharpness differences between positions decrease, more frames are
         averaged to maintain a reliable signal-to-noise ratio. The number
-        of frames scales as initial_step_size / step_size * n_frames,
-        capped at 2 * n_frames. TODO: evaluate if it makes sense or useless
+        of frames scales as initial_step_size / step_size * n_frames, 
+        capped at 3 * n_frames.
 
         Args:
             start_pos:  Starting focuser position in steps.
             step_size:  Initial step size. Defaults to initial_step_size.
+            improvement_threshold: Relative sharpness increase required to
+                accept a step as improvement (default: 0.02).
+            plateau_threshold: Relative sharpness decrease below which a step
+                is considered a clear worsening rather than noise-level
+                variation (default: 0.05).
 
         Returns:
             Tuple of (optimal_position, sharpness) where optimal_position
@@ -200,22 +214,27 @@ class AutoFocus:
         best_sharpness = self.measure_sharpness(start_pos)
         best_pos = start_pos
         direction, step_size = self._direction_test(start_pos, step_size, best_sharpness)
-
+        
         while step_size >= self.min_step_size:
             adaptive_frames = max(self.n_frames, int(self.initial_step_size / max(step_size, 1)) * self.n_frames)
-            adaptive_frames = min(adaptive_frames, self.n_frames * 2)
+            adaptive_frames = min(adaptive_frames, self.n_frames * 3)
             
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
             new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
-            if new_sharpness > best_sharpness: # Sharpness improved, keep going in the same direction
-                logger.debug(f"Sharpness improved from: {best_sharpness:.2f} -> {new_sharpness:.2f} at position {new_pos} with step size {step_size} and adaptive frames {adaptive_frames}")
-                best_pos = new_pos
-                best_sharpness = new_sharpness
-            else: # Sharpness did not improve, reverse direction and reduce step size
-                logger.debug(f"Sharpness did not improve from: {best_sharpness:.2f} -> {new_sharpness:.2f} at position {new_pos} with step size {step_size}. Reversing direction and reducing step size.")
+            rel_change = (new_sharpness - best_sharpness) / best_sharpness
+            if rel_change > improvement_threshold:
+                logger.debug(f"Improved: {best_sharpness:.2f} -> {new_sharpness:.2f} "
+                            f"at {new_pos}, step={step_size}, frames={adaptive_frames}")
+                best_pos, best_sharpness = new_pos, new_sharpness
+            elif rel_change < -plateau_threshold:
+                logger.debug(f"Worse: {best_sharpness:.2f} -> {new_sharpness:.2f} "
+                            f"at {new_pos}. Reversing direction, halving step.")
                 direction *= -1
-                step_size //= 2 
-                
+                step_size //= 2
+            else:
+                logger.debug(f"Plateau at {new_pos} (rel_change={rel_change:.3f}). "
+                            f"Halving step without reversing.")
+                step_size //= 2
         return best_pos, best_sharpness
             
         
