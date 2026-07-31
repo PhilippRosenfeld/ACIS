@@ -93,8 +93,8 @@ class AutoExposure:
         since it does not affect exposure of the target object.
         """
         roi = self._find_measurement_roi(frame)
-        saturated_fraction = np.mean(roi >= self.max_adu * 0.98)
-        return saturated_fraction > max_saturated_fraction
+        brightness_at_target_pct = np.percentile(roi, self.target_percentile)
+        return brightness_at_target_pct >= self.max_adu * 0.995
 
     def adjust_exposure(self, current_brightness: float) -> float:
         """

@@ -72,6 +72,10 @@ class CameraController:
         self._roi_h = self._max_h
 
         self.max_adu = 2 ** props['BitDepth'] - 1
+        if props['BitDepth'] < 16:
+            # RAW16 mode: Werte sind auf 16-bit hochskaliert
+            self.max_adu = 65535
+            logger.info(f"BitDepth={props['BitDepth']}, RAW16 mode: using max_adu=65535")
         self.name = props['Name']
         
         # Color properties for OSC cameras (e.g. ASI385MC)

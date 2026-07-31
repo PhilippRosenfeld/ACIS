@@ -146,32 +146,34 @@ class AutoFocus:
             -1 if it improves in the negative direction,
              0 if step_size < min_step_size (converged).
         """
-        plateau_threshold = 0.05  # If both neighbors are within 5% of center, consider it a plateau
+        plateau_threshold = 0.05
         
         step_size = step_size or self.initial_step_size
-        logger.debug(f"Direction test start at position: {position} with starting step size: {step_size}")
-        if step_size < self.min_step_size:
-            logger.debug(f"Direction test converged at position: {position} with current step size: {step_size}")
-            return 0, step_size  # Converged
+        logger.debug(f"Direction test at {position}, step={step_size}")
         
+        if step_size < self.min_step_size:
+            return 0, step_size
+
         if sharpness_center is None:
             sharpness_center = self.measure_sharpness(position)
         sharpness_up = self.measure_sharpness(position + step_size)
         sharpness_down = self.measure_sharpness(position - step_size)
 
+        logger.debug(f"  center={sharpness_center:.2e}, up={sharpness_up:.2e}, down={sharpness_down:.2e}")
+
         if sharpness_up > sharpness_center and sharpness_up > sharpness_down:
-            return 1, step_size  # Move up
+            return 1, step_size
         elif sharpness_down > sharpness_center and sharpness_down > sharpness_up:
-            return -1, step_size  # Move down
-        else:
-            rel_up = abs(sharpness_up - sharpness_center) / sharpness_center
-            rel_down = abs(sharpness_down - sharpness_center) / sharpness_center
-            
-            if rel_up < plateau_threshold and rel_down < plateau_threshold:
-                logger.debug(f"Plateau detected at {position}: rel_up={rel_up:.3f}, rel_down={rel_down:.3f}, terminating")
-                return 0, step_size  # Converged
-            
-            return self._direction_test(position, step_size // 2, sharpness_center)  # Reduce step size and test again
+            return -1, step_size
+        
+        # Plateau check
+        rel_up = abs(sharpness_up - sharpness_center) / sharpness_center
+        rel_down = abs(sharpness_down - sharpness_center) / sharpness_center
+        if rel_up < plateau_threshold and rel_down < plateau_threshold:
+            logger.debug(f"Plateau detected at {position}")
+            return 0, step_size
+
+        return self._direction_test(position, step_size // 2, sharpness_center)
         
     def hill_climb(self, 
                    start_pos: int, 
@@ -214,27 +216,21 @@ class AutoFocus:
         best_sharpness = self.measure_sharpness(start_pos)
         best_pos = start_pos
         direction, step_size = self._direction_test(start_pos, step_size, best_sharpness)
-        
+
         while step_size >= self.min_step_size:
-            adaptive_frames = max(self.n_frames, int(self.initial_step_size / max(step_size, 1)) * self.n_frames)
-            adaptive_frames = min(adaptive_frames, self.n_frames * 3)
-            
             new_pos = int(np.clip(best_pos + direction * step_size, 0, self.focuser.max_step))
-            new_sharpness = self.measure_sharpness(new_pos, adaptive_frames)
-            rel_change = (new_sharpness - best_sharpness) / best_sharpness
-            if rel_change > improvement_threshold:
+            new_sharpness = self.measure_sharpness(new_pos)
+            
+            if new_sharpness > best_sharpness:
                 logger.debug(f"Improved: {best_sharpness:.2f} -> {new_sharpness:.2f} "
-                            f"at {new_pos}, step={step_size}, frames={adaptive_frames}")
+                            f"at {new_pos}, step={step_size}")
                 best_pos, best_sharpness = new_pos, new_sharpness
-            elif rel_change < -plateau_threshold:
+            else:
                 logger.debug(f"Worse: {best_sharpness:.2f} -> {new_sharpness:.2f} "
-                            f"at {new_pos}. Reversing direction, halving step.")
+                            f"at {new_pos}. Reversing, halving step.")
                 direction *= -1
                 step_size //= 2
-            else:
-                logger.debug(f"Plateau at {new_pos} (rel_change={rel_change:.3f}). "
-                            f"Halving step without reversing.")
-                step_size //= 2
+
         return best_pos, best_sharpness
             
         

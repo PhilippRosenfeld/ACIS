@@ -38,6 +38,7 @@ def set_gain_and_flush(camera, new_gain, flush_frames=2, flush_exposure=0.01, se
     was still settling to the new gain value.
     """
     camera.gain = new_gain
+    logger.info(f"gain changed to : {new_gain}")
     time.sleep(settle_s)
     for _ in range(flush_frames):
         camera.capture(flush_exposure)  # discard result
@@ -233,10 +234,13 @@ if __name__ == '__main__':
         hdu.writeto(output_path, overwrite=True)
         logger.info(f"Result saved to {output_path}")
         
-        output_path_postcc = os.path.join(output_dir, f'captured_postcc{ts}.fits')
-        hdu.writeto(output_path_postcc, overwrite=True)
-        logger.info(f"Post color correction result saved to {output_path_postcc}")
-        
+        if camera.is_color and cfg['color_correction']['enabled']:
+            hdu_postcc = make_hdu(result_postcc, is_color=camera.is_color)
+            hdu_postcc.header = hdu.header.copy()
+            hdu_postcc.header['CORRECTD'] = (True, 'Color correction applied')
+            output_path_postcc = os.path.join(output_dir, f'captured_postcc{ts}.fits')
+            hdu_postcc.writeto(output_path_postcc, overwrite=True)
+            logger.info(f"Post color correction result saved to {output_path_postcc}")
         
         #--------- Post-Processing ----------
         if cfg['postprocessing']['enabled']:
