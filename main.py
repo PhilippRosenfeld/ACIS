@@ -113,8 +113,7 @@ if __name__ == '__main__':
                                           step_size_arcsec=140,
                                           max_steps=100,
                                           exposure_s=optimal_exposure,
-                                          min_contrast_ratio=1.5,
-                                          min_bright_pixels=500)
+                                          detection_threshold=30000)
                 if obj_search.run():
                     logger.info("Target found via spiral search. Re-running auto-exposure.")
                     optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
