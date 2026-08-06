@@ -184,13 +184,13 @@ def test_airmass_below_horizon_raises():
 
 def test_transmission_blue_weaker_than_red():
     """Rayleigh scattering: blue must be attenuated more than red."""
-    wl = np.array([0.45, 0.65])   # blue, red
+    wl = np.array([450.0, 650.0])   # blue, red — in nanometers
     T = atmospheric_transmission(wl, airmass=2.0)
     assert T[0] < T[1]
 
 
 def test_transmission_decreases_with_airmass():
-    wl = np.array([0.55])
+    wl = np.array([550.0])   # nanometers
     T1 = atmospheric_transmission(wl, airmass=1.0)[0]
     T2 = atmospheric_transmission(wl, airmass=2.5)[0]
     assert T2 < T1
