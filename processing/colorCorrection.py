@@ -12,10 +12,17 @@ References:
     QE curves: digitized from ZWO ASI385MC datasheet (Sony IMX385LQR)
     Solar reference spectrum: ASTM E490 / Wehrli (1985), coarse sampling
     Extinction model: utils.atmosphere (Hayes & Latham 1975)
+    Optics coating: confidential manufacturer data, loaded externally
+                    (see _load_coating_data below)
 """
 
+import os
+import csv
 import numpy as np
 from utils.atmosphere import atmospheric_transmission
+from utils.logger import setup_logger
+
+logger = setup_logger()
 
 # ---------------------------------------------------------------
 # Wavelength grid: 400-700 nm in 10 nm steps (VIS, assumes UV/IR cut filter)
@@ -56,23 +63,66 @@ SOLAR_PHOTONS = SOLAR_E * WL_NM
 SOLAR_PHOTONS = SOLAR_PHOTONS / SOLAR_PHOTONS.max()
 
 
-# Reflectivity of ALIH10A coating, digitized from manufacturer data
-# Uncertainty ±2% from manual digitization
-COATING_WL = np.arange(400, 701, 10, dtype=float)  # nm
-COATING_R = np.array([
-    0.69, 0.72, 0.80, 0.86, 0.89, 0.90, 0.91, 0.92, 0.92, 0.92,
-    0.92, 0.91, 0.90, 0.89, 0.88, 0.86, 0.84, 0.82, 0.80, 0.78,
-    0.77, 0.77, 0.78, 0.79, 0.80, 0.82, 0.84, 0.85, 0.86, 0.87,
-    0.88,
-])
+# ---------------------------------------------------------------
+# Mirror coating reflectivity (ALIH10A).
+#
+# The real measured curve originates from a confidential manufacturer
+# certificate and is NOT included in this repository. It is loaded at
+# runtime from an external CSV file (see _load_coating_data). If that
+# file is unavailable, dummy placeholder values are used instead so the
+# pipeline remains runnable for testing -- results in that case do NOT
+# reflect the real coating.
+# ---------------------------------------------------------------
+_COATING_DATA_PATH = os.path.join(
+    os.path.dirname(__file__), '..', 'data', 'coating.csv'
+)
+
+# Dummy placeholder values (NOT the real measured coating), interpolated
+# to the same 10nm grid as the rest of the model.
+_DUMMY_COATING_WL = np.array([400, 450, 500, 550, 600, 650, 700], dtype=float)
+_DUMMY_COATING_R_RAW = np.array([0.70, 0.79, 0.88, 0.95, 0.88, 0.79, 0.70])
+_DUMMY_COATING_R = np.interp(WL_NM, _DUMMY_COATING_WL, _DUMMY_COATING_R_RAW)
+
+
+def _load_coating_data():
+    """
+    Load mirror coating reflectivity data from the confidential CSV
+    file if present, otherwise fall back to dummy placeholder values
+    interpolated onto the 10nm wavelength grid.
+
+    Returns:
+        (wavelength_nm, reflectivity) as numpy arrays.
+    """
+    if os.path.exists(_COATING_DATA_PATH):
+        wl, r = [], []
+        with open(_COATING_DATA_PATH, newline='') as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                wl.append(float(row['wavelength_nm']))
+                r.append(float(row['reflectivity']))
+        wl, r = np.array(wl), np.array(r)
+        logger.info(f"Loaded coating data from {_COATING_DATA_PATH} "
+                    f"({len(wl)} points)")
+        return wl, r
+
+    logger.warning(
+        f"Coating data file not found at {_COATING_DATA_PATH}. "
+        f"Using DUMMY placeholder values -- color correction results "
+        f"will NOT reflect the real ALIH10A coating."
+    )
+    return WL_NM.astype(float), _DUMMY_COATING_R
+
+
+COATING_WL, COATING_R = _load_coating_data()
+
 
 def optics_transmission(wavelength_nm, n_reflections=2):
     """
     Telescope optics transmission from mirror reflectivity.
-    
+
     Args:
         wavelength_nm:  Wavelength in nm.
-        n_reflections:  Number of mirror surfaces (default: 2 for Cassegrain).
+        n_reflections:  Number of mirror surfaces (default: 2 for RC).
     """
     R = np.interp(wavelength_nm, COATING_WL, COATING_R)
     return R ** n_reflections
