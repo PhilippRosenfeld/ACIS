@@ -32,11 +32,13 @@ class AutoFocusCombined(AutoFocus):
         self.hillclimb_metric = hillclimb_metric or self.metric
 
     def _sharpness_metric_for(self, frame, metric_name):
-        """Same as _sharpness_metric but with an explicit metric override."""
         original = self.metric
         self.metric = metric_name
         try:
-            return self._sharpness_metric(frame)
+            value = self._sharpness_metric(frame)
+            if metric_name == 'fft':
+                value = 1.0 - value  # invert: raw FFT metric has minimum at focus
+            return value
         finally:
             self.metric = original
 

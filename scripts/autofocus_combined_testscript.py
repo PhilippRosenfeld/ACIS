@@ -13,14 +13,14 @@ import time
 from datetime import datetime, timezone
 
 from control.autoexposure import AutoExposure
-from control.autofocus_combined import AutoFocusCombined
+from autofocus_combined import AutoFocusCombined
 from hardware.camera import CameraController
 from hardware.focuser import FocuserController
 from hardware.ascomConnection import ascomConnection
 from utils.logger import setup_logger
 from utils.configManager import load_config
 
-logger = setup_logger(debug=True, log_dir=r'D:\Measurements\Philipp\ACIS_test',
+logger = setup_logger(debug=True, log_dir=r'D:\Measurements\Philipp\CapObj\afcombined',
                       tag='af_combined_test')
 
 cfg = load_config()
@@ -28,10 +28,10 @@ cfg = load_config()
 # ---------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------
-START_POS = 10000          # deliberately far from the known optimum
+START_POS = 11350 - 1000         #opt 11350
 N_FRAMES = 3
 MIN_STEP_SIZE = 20
-INITIAL_STEP_SIZE = 1000
+INITIAL_STEP_SIZE = 300
 
 CONFIGS = [
     ('brenner_only', 'brenner', 'brenner'),

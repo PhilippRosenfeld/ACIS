@@ -48,7 +48,7 @@ def k_rayleigh(wavelength_nm: np.ndarray, station_height_km: float = 0.2) -> np.
 
 
 def k_aerosol(wavelength_nm: np.ndarray,
-              aod_550: float = 0.10,
+              aod_550: float = 0.14,
               alpha: float = 1.3,
               station_height_km: float = 0.2) -> np.ndarray:
     """
@@ -68,7 +68,6 @@ def k_aerosol(wavelength_nm: np.ndarray,
         Extinction coefficient in mag/airmass.
     """
     return 1.0857 * aod_550 * (550.0 / wavelength_nm)**alpha * np.exp(-station_height_km / 1.5) #A0 ->aod_550
-    #return A0 * wavelength_nm ** -alpha * np.exp(-station_height_km / 1.5)
 
 
 

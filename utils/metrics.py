@@ -60,12 +60,20 @@ def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.7) -> float
     Compute sharpness from high-frequency content in the Fourier spectrum.
 
     Defocus mathematically acts as a low-pass filter that attenuates high
-    spatial frequencies. By measuring the energy in the high-frequency
-    region of the FFT magnitude spectrum, this metric directly quantifies
-    how much fine detail the image preserves.
+    spatial frequencies. However, empirically the raw high-frequency
+    energy fraction is HIGHER under defocus than at true focus for
+    seeing-limited planetary imagery, likely because broadband sensor
+    noise contributes energy across the entire spectrum, including the
+    high-frequency band, while the genuine high-frequency signal from
+    focused planetary detail is comparatively weak (see thesis
+    Section~\ref{sec:...}). The returned value is therefore inverted
+    (1 - fraction) so that, consistent with the other sharpness metrics,
+    higher values indicate better focus.
 
-    Physically the most direct sharpness measure but computationally
-    expensive for large frames (O(N log N) for an N×N image).
+    Physically motivated but computationally expensive for large frames
+    (O(N log N) for an N x N image), and empirically found to have low
+    curvature near the true optimum compared to spatial-domain metrics
+    such as the Brenner gradient.
 
     Args:
         frame:             Captured image as a 2D numpy array.
@@ -76,7 +84,7 @@ def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.7) -> float
                            high-frequency content.
 
     Returns:
-        Sum of high-frequency magnitudes. Higher is sharper.
+        1 minus the high-frequency energy fraction. Higher is sharper.
     """
     f = np.fft.fft2(frame.astype(np.float64))
     f_shift = np.fft.fftshift(f)
@@ -86,10 +94,11 @@ def fft_high_frequency(frame: np.ndarray, cutoff_fraction: float = 0.7) -> float
     cy, cx = h // 2, w // 2
     r = int(min(cy, cx) * cutoff_fraction)
 
-    # Maske: 0 im Zentrum (low freq), 1 außerhalb (high freq)
     y, x = np.ogrid[:h, :w]
     mask = ((x - cx) ** 2 + (y - cy) ** 2) > r ** 2
 
     high_freq = magnitude[mask].sum()
     total = magnitude.sum()
-    return float(high_freq / total)
+    fraction = high_freq / total
+
+    return float(1.0 - fraction)

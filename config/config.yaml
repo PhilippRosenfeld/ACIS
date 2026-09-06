@@ -1,7 +1,7 @@
 meta:
   debug : true
   profiler : true
-  metric: 'brenner' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
+  metric: 'fft' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
 
 hardware:
   telescope:
@@ -22,16 +22,16 @@ autoexposure:
   target_fraction: 0.9
   measurement_roi_fraction: 0.3
   max_iterations: 10
-  search_gain: 300
+  search_gain: 100
   capture_gain: 100
   object_search: true
 
 autofocus:
-  n_frames: 3
+  n_frames: 5
   min_step_size: 20
   start_pos: -1
   initial_step_size: 100
-  debug_save: true
+  debug_save: false
 
 imagestacking:
   enabled: true
@@ -42,12 +42,12 @@ imagestacking:
 
 capture:
   output: 'D:\Measurements\Philipp\ACIS_test'
-  roi_w: 2000
-  roi_h: 2000
+  roi_w: 1936
+  roi_h: 1096
   roi_x: -1
   roi_y: -1
 
-colorCorrection:
+color_correction:
   enabled: true
 
 postprocessing:
@@ -68,7 +68,7 @@ postprocessing:
     strength: 0.5
     blur_radius: 7
   laplacian_pyramid:
-    enabled: false
+    enabled: true
     levels: 4
     weights: [0.8, 1.5, 2.0, 1.2]
   histogram_stretching:

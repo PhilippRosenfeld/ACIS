@@ -197,7 +197,7 @@ if __name__ == '__main__':
             X = airmass(obj_altitude)
             weights = channel_weights(X,
                                     station_height_km=altitude,
-                                    A0=0.1, #TODO: check if A0 & alpha is correct
+                                    A0=0.14, #TODO: check if A0 & alpha is correct
                                     alpha=1.3)
             result_postcc = apply_color_correction(result, weights)
             result_postcc = np.clip(result_postcc, 0, 65535).astype(np.uint16)
