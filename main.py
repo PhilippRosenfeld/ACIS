@@ -67,7 +67,6 @@ if __name__ == '__main__':
         try:
             ascom = ascomConnection()
             ascom.connectTelescope()
-            #ascom.connectCamera()
             ascom.connectFocuser()
         except Exception as e:
             logger.error(f"Hardware connection failed: {str(e)}")
@@ -201,7 +200,7 @@ if __name__ == '__main__':
                                     A0=0.1, #TODO: check if A0 & alpha is correct
                                     alpha=1.3)
             result_postcc = apply_color_correction(result, weights)
-            result_postcc = np.clip(result_postcc, 0, 65535).astype(np.uint16)   # zurück zu uint16
+            result_postcc = np.clip(result_postcc, 0, 65535).astype(np.uint16)
 
             logger.info(f"Color correction: alt={obj_altitude:.1f}°, X={X:.2f}, "
                         f"w_R={weights[0]:.3f}, w_B={weights[2]:.3f}")
@@ -284,7 +283,7 @@ if __name__ == '__main__':
             
         if cfg['meta']['profiler'] is True:
             profiler.disable()
-            profiler.dump_stats('pipeline_profile.prof')  # erst speichern
+            profiler.dump_stats('pipeline_profile.prof')
             stats = pstats.Stats('pipeline_profile.prof')
             stats.sort_stats('cumulative')
             stats.print_stats('autofocus|autoexposure|imageStacking|postprocessing')

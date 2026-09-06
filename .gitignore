@@ -24,13 +24,17 @@ uv.lock
 .coverage
 coverage.xml
 
+#scripts
+
+#script outputs
+direction_test_simulation.csv
+pp_analysis_table.tex
+pp_method_analysis.csv
+
+#outputs
 af_debug/
-graph.py
-metricEval.py
 graphics/
-pp_benchmark.py
-test_data/
-simulate_direction.py
 
 #data
 coating.csv
+test_data/
