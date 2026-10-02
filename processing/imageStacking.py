@@ -45,14 +45,57 @@ class ImageStacking:
         """Green channel for color data, identity for mono"""
         return frames[...,1] if self.is_color else frames
 
+    @staticmethod
+    def _locate_object(frame: np.ndarray):
+        """
+        Locate the brightest extended object in a frame.
+
+        The frame is smoothed to suppress hot pixels and noise, thresholded
+        at background + 5 sigma (robust median/MAD estimate), and the
+        connected component with the highest integrated flux is selected.
+
+        Args:
+            frame: 2D numpy array.
+
+        Returns:
+            (centroid_y, centroid_x, height, width) of the object, or None
+            if no object stands out from the background.
+        """
+        smooth = ndi.gaussian_filter(frame.astype(np.float32), sigma=2)
+        bg = np.median(smooth)
+        noise = 1.4826 * np.median(np.abs(smooth - bg))
+        mask = smooth > bg + 5 * max(noise, 1e-6)
+
+        labels, n = ndi.label(mask)
+        if n == 0:
+            return None
+        flux = ndi.sum(smooth - bg, labels, index=np.arange(1, n + 1))
+        label = int(np.argmax(flux)) + 1
+
+        obj = labels == label
+        cy, cx = ndi.center_of_mass(np.where(obj, smooth - bg, 0))
+        sl = ndi.find_objects(obj.astype(np.int32))[0]
+        return cy, cx, sl[0].stop - sl[0].start, sl[1].stop - sl[1].start
+
+    @staticmethod
+    def _roi_origin(center: float, size: int, limit: int) -> int:
+        """Top-left coordinate of a ROI of given size centred on center, clamped to the frame."""
+        return int(np.clip(round(center) - size // 2, 0, limit - size))
+
     def align(self) -> np.ndarray:
         """
-        Align all frames to the sharpest frame using phase cross-correlation.
+        Align all frames to the sharpest frame on the target object.
 
-        The sharpest frame is selected as reference by Laplacian variance.
-        Translation offsets are measured on a central 50% patch for speed,
-        as seeing shifts affect the whole image uniformly, then applied to
-        the full frame.
+        The sharpest frame is selected as reference. Alignment is done in
+        two stages so that moving targets (e.g. satellites) that drift
+        through the field despite tracking are registered correctly:
+
+        1. Coarse: the object centroid is located in every frame.
+        2. Fine: sub-pixel phase cross-correlation on a ROI around the
+           object (not a fixed image patch), so the shift is driven by the
+           object and not by static sensor noise or hot pixels.
+
+        If no object is detected, falls back to the central 50% patch.
 
         Returns:
             Aligned frames as a 3D array (N, H, W).
@@ -62,15 +105,37 @@ class ImageStacking:
         ref_idx = np.argmax(sharpness)
 
         H, W = analysis[0].shape
-        y0, y1 = H // 4, 3 * H // 4
-        x0, x1 = W // 4, 3 * W // 4
-        ref_patch = analysis[ref_idx][y0:y1, x0:x1]
+        ref_obj = self._locate_object(analysis[ref_idx])
+
+        if ref_obj is None:
+            ref_cy, ref_cx = H / 2, W / 2
+            roi_h, roi_w = H // 2, W // 2
+        else:
+            ref_cy, ref_cx, obj_h, obj_w = ref_obj
+            # object plus margin for residual motion, at least 64 px
+            roi_h = min(H, max(64, 2 * obj_h))
+            roi_w = min(W, max(64, 2 * obj_w))
+
+        ry = self._roi_origin(ref_cy, roi_h, H)
+        rx = self._roi_origin(ref_cx, roi_w, W)
+        window = np.outer(np.hanning(roi_h), np.hanning(roi_w))
+        ref_roi = analysis[ref_idx][ry:ry+roi_h, rx:rx+roi_w] * window
 
         for i in range(len(self.images)):
             if i == ref_idx:
                 continue
-            offset, _, _ = phase_cross_correlation(ref_patch,
-                                                   analysis[i][y0:y1, x0:x1])
+
+            obj = self._locate_object(analysis[i]) if ref_obj is not None else None
+            cy, cx = (obj[0], obj[1]) if obj is not None else (ref_cy, ref_cx)
+            fy = self._roi_origin(cy, roi_h, H)
+            fx = self._roi_origin(cx, roi_w, W)
+
+            roi = analysis[i][fy:fy+roi_h, fx:fx+roi_w] * window
+            residual, _, _ = phase_cross_correlation(ref_roi, roi,
+                                                     upsample_factor=10,
+                                                     normalization=None)
+            offset = (ry - fy + residual[0], rx - fx + residual[1])
+
             if self.is_color:
                 # same shift for all 3 channels
                 self.images[i] = ndi.shift(self.images[i],

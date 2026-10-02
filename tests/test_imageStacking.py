@@ -13,6 +13,32 @@ def test_align():
         assert np.allclose(img, base, atol=1000), \
             f"Aligned image deviates from reference"
              
+def test_align_moving_object():
+    # small object drifting outside the central patch, static hot pixels + noise
+    rng = np.random.default_rng(0)
+    H, W = 300, 300
+    hot = rng.random((H, W)) > 0.999
+    yy, xx = np.mgrid[:H, :W]
+    positions = [(40, 50), (46.3, 61.7), (52.8, 70.2), (58.1, 81.5)]
+    frames = []
+    for py, px in positions:
+        obj = 30000 * np.exp(-((yy - py) ** 2 + (xx - px) ** 2) / (2 * 4 ** 2))
+        frame = 1000 + obj + rng.normal(0, 50, (H, W)) + hot * 40000
+        frames.append(np.clip(frame, 0, 65535).astype(np.uint16))
+    images = np.array(frames)
+
+    stacker = ImageStacking(images, region_size=32, avg_frames=2)
+    ref_idx = np.argmax([stacker._ImageStacking__measure_quality(f) for f in images])
+    aligned = stacker.align()
+
+    ref_y, ref_x = positions[ref_idx]
+    for img in aligned:
+        sub = img[int(ref_y)-15:int(ref_y)+16, int(ref_x)-15:int(ref_x)+16].astype(float) - 1000
+        sub = np.clip(sub, 0, None)
+        cy, cx = ndi.center_of_mass(sub)
+        assert abs(cy - 15 - (ref_y - int(ref_y))) < 0.5
+        assert abs(cx - 15 - (ref_x - int(ref_x))) < 0.5
+
 def test_region_splitting():
     images = np.random.randint(0, 65535, (5, 500, 500), dtype=np.uint16)
     stacker = ImageStacking(images, region_size=20)
