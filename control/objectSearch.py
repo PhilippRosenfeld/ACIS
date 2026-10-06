@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 from hardware.telescope import TelescopeController
 from hardware.camera import CameraController
+import time
 
 logger = logging.getLogger('shared_logger')
 
@@ -45,37 +46,37 @@ class ObjectSearch:
         """
         Detect an extended bright object in the frame.
 
-        Two criteria must both be met:
+        Three criteria must all be met:
+        0. The smoothed peak reaches the absolute detection threshold.
+           Filters out dark sky: a smooth gradient or noise floor can
+           satisfy the relative criteria below at any brightness level.
         1. Sufficient contrast between peak brightness and background.
-        Filters out diffuse sky brightness (moonlight, light pollution).
+           Filters out diffuse sky brightness (moonlight, light pollution).
         2. Sufficient area of bright pixels.
-        Filters out hot pixels, cosmic ray hits, and point sources (stars).
+           Filters out hot pixels, cosmic ray hits, and point sources.
 
         The frame is smoothed before evaluation to suppress single-pixel
         artifacts while preserving extended objects.
-
-        Args:
-            frame: 2D numpy array representing the camera image.
-
-        Returns:
-            True if an extended bright object is detected, False otherwise.
         """
-        min_contrast_ratio = 1.5  # Peak must be at least 1.5x background
-        min_bright_pixels = frame.size * 0.005 # At least 0.5% of pixels must be bright \TODO:evaluate correct coefficient
-        
+        min_contrast_ratio = 1.5
+        min_bright_pixels = frame.size * 0.005  # TODO: evaluate correct coefficient
+
         smoothed = cv2.GaussianBlur(frame.astype(np.float32), (21, 21), 0)
-        
-        # 1: sufficient contrast between peak and background
+
         background = np.median(smoothed)
         peak = smoothed.max()
+
+        bright_ok = peak >= self.detection_threshold
         contrast_ok = peak > background * min_contrast_ratio
-        
-        # 2: sufficient area of bright pixels
+
         bright_threshold = background + (peak - background) * 0.3
-        bright_count = (smoothed > bright_threshold).sum()
-        area_ok = bright_count > min_bright_pixels
-        
-        return contrast_ok and area_ok
+        area_ok = (smoothed > bright_threshold).sum() > min_bright_pixels
+
+        logger.debug(f"Detection: peak={peak:.0f} (threshold {self.detection_threshold}), "
+                     f"background={background:.0f}, bright_ok={bright_ok}, "
+                     f"contrast_ok={contrast_ok}, area_ok={area_ok}")
+
+        return bool(bright_ok and contrast_ok and area_ok)
     
     def _spiral_directions(self):
         """
@@ -116,8 +117,13 @@ class ObjectSearch:
         directions = self._spiral_directions()
         for step in range(self.max_steps):
             d_ra, d_dec = next(directions)
+            t0 = time.perf_counter()
             self.telescope.offset_arcsec(d_ra, d_dec)
+            t1 = time.perf_counter()
+
             frame = self.camera.capture(self.exposure_s)
+            t2 = time.perf_counter()
+            logger.debug(f"offset {t1-t0:.2f}s, capture {t2-t1:.2f}s")
 
             if self.object_detected(frame):
                 logger.info(f'Object found after {step+1} spiral steps')

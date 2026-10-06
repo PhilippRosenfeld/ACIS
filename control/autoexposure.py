@@ -55,6 +55,8 @@ class AutoExposure:
         self.target_percentile = target_percentile
         self.target_fraction = target_fraction
         self.measurement_roi_fraction = measurement_roi_fraction
+        self.last_brightness = 0.0,
+        self.target_reached = False,
 
         
     def _find_measurement_roi(self, frame):
@@ -116,30 +118,42 @@ class AutoExposure:
         new_exposure = self.current_exposure * (target / current_brightness)
         return max(self.exposure_min, min(new_exposure, self.exposure_max))
 
+    def _update_target_reached(self, min_fraction: float = 0.5) -> bool:
+        """
+        True if the last measured brightness reached at least
+        `min_fraction` of the target brightness. A controller pinned at
+        exposure_max with a dark frame is NOT a successful convergence.
+        """
+        target = self.target_fraction * self.max_adu
+        self.target_reached = self.last_brightness >= min_fraction * target
+        return self.target_reached
 
     def fine_search(self, frame: np.ndarray) -> bool:
         """
         Perform one iteration of proportional exposure refinement.
 
-        If the frame is saturated, halves the exposure time. Otherwise,
-        applies proportional control and checks for convergence.
-
-        Convergence is declared when the relative change in exposure
-        time drops below 5%.
-
-        Args:
-            frame:  Captured image as a 2D numpy array.
-
-        Returns:
-            True if the exposure has converged, False otherwise.
+        Returns True if iteration should stop: either the exposure has
+        converged (relative change < 5 %), or the target brightness is
+        unreachable because the frame is still too dark at exposure_max
+        (check `target_reached` afterwards to distinguish the two).
         """
         current_brightness = self.estimate_brightness(frame)
+        self.last_brightness = current_brightness
+
         if self.saturated(frame):
             old = self.current_exposure
             self.current_exposure = max(self.current_exposure * 0.5, self.exposure_min)
             logger.debug(f"SATURATED: brightness={current_brightness:.2f} ADU. "
                          f"Halving exposure from {old:.4f}s to {self.current_exposure:.4f}s.")
             return False
+
+        target = self.target_fraction * self.max_adu
+        if (current_brightness < 0.95 * target
+                and self.current_exposure >= self.exposure_max * 0.999):
+            logger.debug(f"Target unreachable: {current_brightness:.2f} ADU "
+                         f"at exposure_max ({self.exposure_max:.4f}s), target {target:.0f} ADU.")
+            return True
+
         new_exposure = self.adjust_exposure(current_brightness)
         converged = abs(new_exposure - self.current_exposure) / self.current_exposure < 0.05
         logger.debug(f"ADJUST: Brightness={current_brightness:.2f} ADU "
@@ -190,8 +204,14 @@ class AutoExposure:
         for i in range(max_iterations):
             frame = self.camera.capture(self.current_exposure)
             if self.fine_search(frame):
-                logger.debug(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
+                self._update_target_reached()
+                if self.target_reached:
+                    logger.debug(f'Converged after {i+1} iterations in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
+                else:
+                    logger.warning(f'AE stopped at {self.current_exposure:.4f}s without reaching the target '
+                                   f'({self.last_brightness:.0f} ADU) – target may be too dark or not in frame.')
                 return self.current_exposure
-            
+
+        self._update_target_reached()
         logger.warning(f'Did not converge after {max_iterations} iterations in {time.time() - start:.2f}s → found exposure: {self.current_exposure:.4f}s')
         return self.current_exposure

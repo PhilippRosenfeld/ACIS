@@ -104,23 +104,30 @@ if __name__ == '__main__':
         logger.info(f"[TIMING] AE (first): {time.perf_counter()-t_ae_start:.2f}s")
       
         #--------- Object Search (optional) ----------
-        if optimal_exposure >= cfg['autoexposure']['exposure_max']:
-            logger.warning(f"AutoExposure reached maximum exposure: {optimal_exposure:.4f}s – target may be too dark or not in frame.")
-            
-            if cfg['autoexposure']['object_search']:
-                obj_search = ObjectSearch(telescope=telescope,
-                                          camera=camera,
-                                          step_size_arcsec=140,
-                                          max_steps=100,
-                                          exposure_s=optimal_exposure,
-                                          detection_threshold=30000)
-                if obj_search.run():
-                    logger.info("Target found via spiral search. Re-running auto-exposure.")
-                    optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
-                    logger.info(f"AutoExposure after spiral search completed. Exposure set to: {optimal_exposure:.4f}s")
-                else:
-                    logger.warning("Spiral search failed to find target. Proceeding with maximum exposure.")
-                    
+        if not ae.target_reached:
+            logger.warning(f"AutoExposure could not reach the target brightness "
+                           f"({ae.last_brightness:.0f} ADU at {optimal_exposure:.4f}s) "
+                           f"– target may be too dark or not in frame.")
+
+            if not cfg['autoexposure']['object_search']:
+                raise RuntimeError("Target not in frame and object search is disabled")
+
+            obj_search = ObjectSearch(telescope=telescope,
+                                      camera=camera,
+                                      step_size_arcsec=140,
+                                      max_steps=100,
+                                      exposure_s=min(optimal_exposure, 0.3),
+                                      detection_threshold=cfg['autoexposure'].get('detection_threshold', 30000))
+            if not obj_search.run():
+                raise RuntimeError("Spiral search failed: target not found")
+
+            logger.info("Target found via spiral search. Re-running auto-exposure.")
+            optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
+            logger.info(f"AutoExposure after spiral search completed. Exposure set to: {optimal_exposure:.4f}s")
+            if not ae.target_reached:
+                raise RuntimeError(f"Target found but not bright enough "
+                                   f"({ae.last_brightness:.0f} ADU at {optimal_exposure:.4f}s)")
+
         logger.info(f"First autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- AutoFocus ----------
@@ -147,6 +154,8 @@ if __name__ == '__main__':
         set_gain_and_flush(camera, cfg['autoexposure']['capture_gain'])
 
         optimal_exposure = ae.run(max_iterations=cfg['autoexposure']['max_iterations'])
+        if not ae.target_reached:
+            raise RuntimeError("Target lost after autofocus: AE cannot reach the target brightness")
         logger.info(f"Second autoexposure completed. Exposure set to: {ae.current_exposure:.4f}s")
         
         #--------- Capture ----------
