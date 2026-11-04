@@ -102,15 +102,18 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 - `latitude` / `longitude` — geographic coordinates of the observatory in decimal degrees.
 - `altitude` — elevation above sea level in meters. Used for airmass-based color correction.
 
-## Project structure
-hardware/    Alpaca device wrappers (telescope, camera, focuser)
-control/     AutoExposure, AutoFocus and ObjectSearch controllers
-processing/  Lucky Imaging pipeline (debayering, stacking, color correction, post-processing)
-utils/       Config loading, logging, sharpness metrics, atmospheric model
-scripts/     Standalone scripts for benchmarking, calibration/validation, and thesis figure generation (see below)
-tests/       Unit tests and mock devices
-config/      config.yaml
-graphics/    Generated figures/tables used in the thesis
+## Project Structure
+```
+.
+├── main.py        Pipeline entry point
+├── config/        config.yaml
+├── hardware/      Alpaca device wrappers (telescope, camera, focuser)
+├── control/       AutoExposure, AutoFocus and ObjectSearch controllers
+├── processing/    Lucky Imaging pipeline (debayering, stacking, color correction, post-processing)
+├── utils/         Config loading, logging, sharpness metrics, atmospheric model
+├── scripts/       Standalone scripts for benchmarking, validation and thesis figures (see Scripts)
+├── tests/         Unit tests and mock devices
+```
 
 ## Scripts
 `scripts/` contains standalone tools used during development of the thesis, run independently of `main.py`:
@@ -130,5 +133,5 @@ All parameters are in `config/config.yaml` — hardware addresses,
 exposure limits, autofocus search range, and imaging settings.
 No source code changes needed for different hardware setups or targets.
 
-## Known Problems
+## Contact
 If you found any problems, contact e12314158@student.tuwien.ac.at
