@@ -12,7 +12,7 @@ high-resolution planetary and satellite imaging.
 
 1. **AutoExposure** ([control/autoexposure.py](control/autoexposure.py)) — searches for an exposure time that brings the target to the desired brightness.
 2. **ObjectSearch** ([control/objectSearch.py](control/objectSearch.py)) — optional; if AutoExposure saturates at its maximum exposure (target likely out of frame), spirals the telescope to reacquire it, then reruns AutoExposure.
-3. **AutoFocus** ([control/autofocus.py](control/autofocus.py)) — hill-climbing search over focuser position, guided by a configurable sharpness metric ([utils/metrics.py](utils/metrics.py)).
+3. **AutoFocus** ([control/autofocus.py](control/autofocus.py), [control/autofocus_combined.py](control/autofocus_combined.py)) — hill-climbing search over focuser position, guided by a configurable sharpness metric ([utils/metrics.py](utils/metrics.py)).
 4. **Capture** ([hardware/camera.py](hardware/camera.py)) — captures a sequence of frames at the final exposure/gain; color frames are debayered ([processing/debayer.py](processing/debayer.py)).
 5. **ImageStacking** ([processing/imageStacking.py](processing/imageStacking.py)) — Lucky Imaging: selects and averages the sharpest regions across frames.
 6. **ColorCorrection** ([processing/colorCorrection.py](processing/colorCorrection.py)) — optional; corrects color-camera white balance for atmospheric extinction based on the target's airmass ([utils/atmosphere.py](utils/atmosphere.py)).
@@ -52,7 +52,7 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 **Meta**
 - `debug` — enables verbose debug logging.
 - `profiler` — profiles the pipeline run with `cProfile` and dumps stage timings to `pipeline_profile.prof` on exit.
-- `metric` — sharpness metric used by AutoFocus and image stacking. Options: `laplacian`, `tenengrad`, `brenner`, `fft`.
+- `metric` — sharpness metric used by AutoFocus and image stacking. Options: `laplacian`, `tenengrad`, `brenner`, `fft`, `combined` (AutoFocus only: FFT direction test + Brenner hill climbing; image stacking then uses Brenner).
 
 **Hardware**
 - `address` — Alpaca server address.
@@ -114,7 +114,7 @@ graphics/    Generated figures/tables used in the thesis
 
 ## Scripts
 `scripts/` contains standalone tools used during development of the thesis, run independently of `main.py`:
-- `metric_test.py`, `metricEval.py`, `simulate_direction.py`, `autofocus_combined.py`, `autofocus_combined_testscript.py` — evaluation and simulation of sharpness metrics and AutoFocus direction-test strategies.
+- `metric_test.py`, `metricEval.py`, `simulate_direction.py`, `autofocus_combined_testscript.py` — evaluation and simulation of sharpness metrics and AutoFocus direction-test strategies.
 - `pp_benchmark.py`, `benchmark_ppmethods.py` — timing and quality benchmarking of post-processing methods.
 - `g2v_validation.py` — captures a G2V reference star to validate the color correction model against known photometric ratios.
 - `plot_runtime_breakdown.py`, `graph.py` — generate the runtime and atmospheric-transmission figures used in the thesis.

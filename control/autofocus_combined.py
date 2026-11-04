@@ -1,8 +1,10 @@
 """
-autofocus_combined.py — Experimental AutoFocus variant supporting a
-metric switch between coarse and fine search, for live validation of
-the combined FFT/Brenner strategy suggested by the offline simulation
-(simulate_direction_test.py).
+autofocus_combined.py — AutoFocus variant supporting a metric switch
+between direction test and hill climbing (combined FFT/Brenner strategy,
+suggested by the offline simulation simulate_direction.py).
+
+Selectable in config/config.yaml via ``meta.metric: 'combined'``
+(FFT direction test + Brenner hill climbing).
 
 Usage: instantiate exactly like AutoFocus, but pass which metric to
 use for the direction test vs. hill-climbing phase separately.

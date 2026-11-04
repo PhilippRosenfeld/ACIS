@@ -1,7 +1,7 @@
 meta:
   debug : true
   profiler : true
-  metric: 'fft' #options: 'laplacian', 'tenengrad', 'brenner', 'fft'
+  metric: 'combined' #options: 'laplacian', 'tenengrad', 'brenner', 'fft', 'combined' (combined = FFT direction test + Brenner hill climbing; stacking uses Brenner)
 
 hardware:
   telescope:

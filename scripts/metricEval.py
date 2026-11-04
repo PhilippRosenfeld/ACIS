@@ -255,7 +255,7 @@ def plot_comparison(df, metric_name, save_path=None):
             ax.scatter(clipped['focus_pos'], vals_c, color=OKABE_ITO['vermillion'],
                        marker='x', s=100, zorder=5)
 
-    ax.set_xlabel('Focuser position')
+    ax.set_xlabel('Focuser position (µm)')
     ax.set_ylabel(f'{METRIC_LABELS[metric_name]} (normalized)')
     ax.legend()
     ax.grid(True, alpha=0.3)
@@ -276,7 +276,7 @@ def plot_all_metrics(df, crop_size=2000, save_path=None):
         ax.plot(sub['focus_pos'], vals_norm, marker='o',
                 color=METRIC_COLORS[metric], label=METRIC_LABELS[metric])
 
-    ax.set_xlabel('Focuser position')
+    ax.set_xlabel('Focuser position (µm)')
     ax.set_ylabel('Sharpness metric (normalized)')
     ax.legend()
     ax.grid(True, alpha=0.3)
@@ -325,8 +325,9 @@ if __name__ == '__main__':
 
     os.makedirs('graphics', exist_ok=True)
 
-    df = evaluate_sweep(PATTERN, crop_sizes=(2000, 1000, 500))
-    df.to_csv('metric_crop_comparison.csv', index=False)
+    df = pd.read_csv('metric_crop_comparison.csv')
+    # df = evaluate_sweep(PATTERN, crop_sizes=(2000, 1000, 500))
+    # df.to_csv('metric_crop_comparison.csv', index=False)
 
     print("\n=== Summary ===")
     print(df[['focus_pos', 'crop_size', 'object_radius_px', 'clipped']].to_string(index=False))

@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 
 from control.autoexposure import AutoExposure
-from autofocus_combined import AutoFocusCombined
+from control.autofocus_combined import AutoFocusCombined
 from hardware.camera import CameraController
 from hardware.focuser import FocuserController
 from hardware.ascomConnection import ascomConnection

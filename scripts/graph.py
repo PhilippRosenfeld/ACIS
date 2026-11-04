@@ -4,16 +4,24 @@ from processing.colorCorrection import channel_weights, optics_transmission
 from utils.atmosphere import airmass, atmospheric_transmission, k_aerosol, k_ozone, k_rayleigh, k_total
 from processing.colorCorrection import SOLAR_PHOTONS, WL_NM, QE_R, QE_G, QE_B
 
+wl = np.linspace(400, 700, 300)
+# Okabe & Ito
+colors = {90: '#0072B2',   # blue
+          45: '#E69F00',   # orange
+          25: '#009E73',   # bluish green
+          15: '#D55E00'}   # vermillion
+
+# Okabe & Ito, same mapping as in the optics + atmosphere figure
+C_RAY, C_AER, C_OZ = '#56B4E9', '#D55E00', '#009E73'
 
 #modeled atmospheric transmission for airmass X=1.0, 2.0, 3.0, 4.0, 5.0
 """
-wl = np.linspace(400, 700, 300)
-
 fig, ax = plt.subplots(figsize=(8, 5))
 for alt, ls in [(90, '-'), (45, '--'), (25, '-.'), (15, ':')]:
     X = airmass(alt)
     T = atmospheric_transmission(wl, X)
-    ax.plot(wl, T, ls, label=f'{alt}° (X={X:.1f})')
+    ax.plot(wl, T, ls, color=colors[alt], linewidth=2,
+            label=f'{alt}° (X={X:.1f})')
 
 ax.set_xlabel('Wavelength (nm)')
 ax.set_ylabel('Transmission')
@@ -59,44 +67,45 @@ ax.grid(True, alpha=0.3)
 
 #modeled extinction coefficients vs. wavelength  line
 """
+
+
+# --- modeled extinction coefficients vs. wavelength (lines) ---
 fig, ax = plt.subplots(figsize=(8, 5))
 wl = np.linspace(400, 700, 300)
 
-ax.plot(wl, k_rayleigh(wl), label='Rayleigh', color='blue')
-ax.plot(wl, k_aerosol(wl),  label='Aerosol',  color='orange')
-ax.plot(wl, k_ozone(wl),    label='Ozone',    color='green')
+ax.plot(wl, k_rayleigh(wl), label='Rayleigh scattering', color=C_RAY, linewidth=2)
+ax.plot(wl, k_aerosol(wl),  label='Aerosol extinction',  color=C_AER, linewidth=2)
+ax.plot(wl, k_ozone(wl),    label='Ozone absorption',    color=C_OZ,  linewidth=2)
 ax.plot(wl, k_rayleigh(wl) + k_aerosol(wl) + k_ozone(wl),
-        label='Total', color='black', linewidth=2)
+        label='Total', color='black', linewidth=2.5)
 
 ax.set_xlabel('Wavelength (nm)')
 ax.set_ylabel('Extinction coefficient (mag/airmass)')
+ax.set_xlim(400, 700)
 ax.legend()
 ax.grid(True, alpha=0.3)
+fig.tight_layout()
 """
 
-#modeled extinction coefficients vs. wavelength stacked line
-"""
+#"""
+# --- modeled extinction coefficients vs. wavelength (stacked) ---
 wl = np.linspace(400, 700, 300)
-
-kr = k_rayleigh(wl)
-ka = k_aerosol(wl)
-ko = k_ozone(wl)
+kr, ka, ko = k_rayleigh(wl), k_aerosol(wl), k_ozone(wl)
 
 fig, ax = plt.subplots(figsize=(8, 5))
-
-ax.fill_between(wl, 0, kr, alpha=0.7, label='Rayleigh', color='#4472C4')
-ax.fill_between(wl, kr, kr+ka, alpha=0.7, label='Aerosol', color='#ED7D31')
-ax.fill_between(wl, kr+ka, kr+ka+ko, alpha=0.7, label='Ozone', color='#70AD47')
-
-ax.plot(wl, kr+ka+ko, color='black', linewidth=1.5, label='Total')
+ax.fill_between(wl, 0, kr, alpha=0.7, label='Rayleigh scattering', color=C_RAY)
+ax.fill_between(wl, kr, kr + ka, alpha=0.7, label='Aerosol extinction', color=C_AER)
+ax.fill_between(wl, kr + ka, kr + ka + ko, alpha=0.7, label='Ozone absorption', color=C_OZ)
+ax.plot(wl, kr + ka + ko, color='black', linewidth=1.5, label='Total')
 
 ax.set_xlabel('Wavelength (nm)')
 ax.set_ylabel('Extinction coefficient (mag/airmass)')
-ax.legend()
-ax.grid(True, alpha=0.3)
 ax.set_xlim(400, 700)
 ax.set_ylim(0)
-"""
+ax.legend()
+ax.grid(True, alpha=0.3)
+fig.tight_layout()
+#"""
 
 
 #modeled color correction weights for different airmasses
@@ -194,7 +203,7 @@ fig.tight_layout()
 
 
 #Optics + atmosphere transmission stacked line
-#"""
+"""
 wl = np.linspace(400, 700, 300)
 X = airmass(25)
 
@@ -227,7 +236,7 @@ ax.legend(loc='upper right')
 ax.grid(True, alpha=0.3)
 
 fig.tight_layout()
-#"""
+"""
 
 
 

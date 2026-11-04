@@ -1,4 +1,5 @@
 from control.autofocus import AutoFocus
+from control.autofocus_combined import AutoFocusCombined
 from control.autoexposure import AutoExposure
 from control.objectSearch import ObjectSearch
 from hardware.camera import CameraController
@@ -127,17 +128,28 @@ if __name__ == '__main__':
         t_af_start = time.perf_counter()
 
         start_pos = cfg['autofocus']['start_pos'] if cfg['autofocus']['start_pos'] is not None and cfg['autofocus']['start_pos'] >= 0 else focuser.position    
-        logger.info(f"Using sharpness metric: {cfg['meta']['metric']}")
+        metric_cfg = cfg['meta']['metric']
+        # 'combined' is an autofocus strategy only; stacking uses its plain Brenner metric
+        stack_metric = 'brenner' if metric_cfg == 'combined' else metric_cfg
+        logger.info(f"Using sharpness metric: {metric_cfg}")
         
-        af = AutoFocus(camera=camera, 
-                    focuser=focuser, 
-                    exposure=optimal_exposure,
-                    n_frames=cfg['autofocus']['n_frames'],
-                    min_step_size=cfg['autofocus']['min_step_size'],
-                    start_pos=start_pos,
-                    initial_step_size=cfg['autofocus']['initial_step_size'],
-                    metric=cfg['meta']['metric'],
-                    debug_save=cfg['autofocus']['debug_save'])
+        af_kwargs = dict(camera=camera,
+                         focuser=focuser,
+                         exposure=optimal_exposure,
+                         n_frames=cfg['autofocus']['n_frames'],
+                         min_step_size=cfg['autofocus']['min_step_size'],
+                         start_pos=start_pos,
+                         initial_step_size=cfg['autofocus']['initial_step_size'],
+                         debug_save=cfg['autofocus']['debug_save'])
+
+        if metric_cfg == 'combined':
+            # FFT for the direction test, Brenner for hill climbing
+            af = AutoFocusCombined(metric='brenner',
+                                   direction_metric='fft',
+                                   hillclimb_metric='brenner',
+                                   **af_kwargs)
+        else:
+            af = AutoFocus(metric=metric_cfg, **af_kwargs)
 
         af.run()
         logger.info(f"Final focuser position: {focuser.position}")
@@ -181,7 +193,7 @@ if __name__ == '__main__':
                                     region_size=cfg['imagestacking']['region_size'], 
                                     avg_frames=cfg['imagestacking']['avg_frames'], 
                                     feathering=cfg['imagestacking']['feathering'],
-                                    metric=cfg['meta']['metric'])
+                                    metric=stack_metric)
             
             logger.info("Starting image stacking process")
             result = stacker.process()

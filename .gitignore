@@ -31,6 +31,7 @@ direction_test_simulation.csv
 pp_analysis_table.tex
 pp_method_analysis.csv
 pipeline_profile.prof
+metric_crop_comparison.csv
 
 #outputs
 af_debug/
