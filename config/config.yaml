@@ -17,7 +17,7 @@ hardware:
     
 autoexposure:
   exposure_min: 0.001 #Camera minimum: 0.001
-  exposure_max: 1 #Camera maximum: 2
+  exposure_max: 2 #Camera maximum: 2
   target_percentile: 99.99
   target_fraction: 0.9
   measurement_roi_fraction: 0.3
@@ -54,7 +54,7 @@ postprocessing:
   enabled: true
   denoising:
     enabled: true
-    method: 'bilateral' #options: 'nlm', 'bilateral'
+    method: 'nlm' #options: 'nlm', 'bilateral'
     #bilateral parameters
     bilateral_d: 5
     bilateral_sigma_color: 0.05
@@ -68,12 +68,12 @@ postprocessing:
     strength: 0.5
     blur_radius: 7
   laplacian_pyramid:
-    enabled: true
+    enabled: false
     levels: 4
     weights: [0.8, 1.5, 2.0, 1.2]
   histogram_stretching:
-    enabled: true
-    method: 'asinh' #options: 'asinh', 'linear'
+    enabled: false
+    method: 'asinh' #options: 'asinh', 'lin'
     low_pct: 2.0
     high_pct: 99.9
     beta: 10

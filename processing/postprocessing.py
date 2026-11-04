@@ -65,7 +65,7 @@ class PostProcessing:
                     )
                 return out
             return cv2.fastNlMeansDenoising(
-                        img[:, :, c],
+                        img,
                         h=[float(self.cfg['denoising']['nlm_h'])],
                         templateWindowSize=self.cfg['denoising']['nlm_template_window'],
                         searchWindowSize=self.cfg['denoising']['nlm_search_window'],

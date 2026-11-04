@@ -99,6 +99,7 @@ def test_direction_test_plateau_detection():
     direction, step_size = af._direction_test(position=9000, step_size=100)
 
     assert direction == 0
+    assert step_size == 100  # plateau detected immediately, step not halved
 
 
 def test_direction_test_converges_below_min_step_size():

@@ -96,7 +96,7 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 - `denoising.enabled` / `method` — `bilateral` or `nlm` (non-local means), plus their respective tuning parameters (`bilateral_d`, `bilateral_sigma_color`, `bilateral_sigma_space`, `nlm_h`, `nlm_template_window`, `nlm_search_window`).
 - `unsharp_masking.enabled` / `strength` / `blur_radius` — classic unsharp mask sharpening.
 - `laplacian_pyramid.enabled` / `levels` / `weights` — multi-scale Laplacian pyramid sharpening; `weights` sets the per-level boost factor.
-- `histogram_stretching.enabled` / `method` / `low_pct` / `high_pct` / `beta` — contrast stretching, either `linear` (percentile clipping) or `asinh` (asinh stretch with the given `beta`).
+- `histogram_stretching.enabled` / `method` / `low_pct` / `high_pct` / `beta` — contrast stretching, either `lin` (linear, percentile clipping) or `asinh` (asinh stretch with the given `beta`).
 
 **Station Information**
 - `latitude` / `longitude` — geographic coordinates of the observatory in decimal degrees.
@@ -131,6 +131,4 @@ exposure limits, autofocus search range, and imaging settings.
 No source code changes needed for different hardware setups or targets.
 
 ## Known Problems
-Project is WIP
-
 If you found any problems, contact e12314158@student.tuwien.ac.at

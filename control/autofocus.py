@@ -167,8 +167,9 @@ class AutoFocus:
             return -1, step_size
         
         # Plateau check
-        rel_up = abs(sharpness_up - sharpness_center) / sharpness_center
-        rel_down = abs(sharpness_down - sharpness_center) / sharpness_center
+        scale = max(abs(sharpness_center), 1e-12)  # avoid 0/0 on a flat (zero-sharpness) frame
+        rel_up = abs(sharpness_up - sharpness_center) / scale
+        rel_down = abs(sharpness_down - sharpness_center) / scale
         if rel_up < plateau_threshold and rel_down < plateau_threshold:
             logger.debug(f"Plateau detected at {position}")
             return 0, step_size

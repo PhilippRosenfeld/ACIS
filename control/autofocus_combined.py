@@ -77,8 +77,9 @@ class AutoFocusCombined(AutoFocus):
         elif sharpness_down > sharpness_center and sharpness_down > sharpness_up:
             return -1, step_size
 
-        rel_up = abs(sharpness_up - sharpness_center) / sharpness_center
-        rel_down = abs(sharpness_down - sharpness_center) / sharpness_center
+        scale = max(abs(sharpness_center), 1e-12)  # avoid 0/0 on a flat (zero-sharpness) frame
+        rel_up = abs(sharpness_up - sharpness_center) / scale
+        rel_down = abs(sharpness_down - sharpness_center) / scale
         if rel_up < plateau_threshold and rel_down < plateau_threshold:
             logger.debug(f"[combined] Plateau detected at {position}")
             return 0, step_size
@@ -125,3 +126,30 @@ class AutoFocusCombined(AutoFocus):
         logger.info(f'Combined auto-focus done in {time.time()-start:.2f}s -> '
                    f'position: {optimal_position}, sharpness: {optimal_sharpness:.2f}')
         return optimal_position
+
+
+COMBINED_METRIC = 'combined'
+
+
+def stacking_metric(metric: str) -> str:
+    """Return the sharpness metric to be used for image stacking.
+
+    'combined' is an autofocus strategy only, so stacking falls back to
+    the plain Brenner metric; all other metrics are passed through.
+    """
+    return 'brenner' if metric == COMBINED_METRIC else metric
+
+
+def create_autofocus(metric: str, **kwargs) -> AutoFocus:
+    """Build the AutoFocus instance for a ``meta.metric`` config value.
+
+    'combined' selects AutoFocusCombined (FFT direction test, Brenner
+    hill climbing); any other value is used as the plain metric of
+    AutoFocus. kwargs are forwarded to the constructor.
+    """
+    if metric == COMBINED_METRIC:
+        return AutoFocusCombined(metric='brenner',
+                                 direction_metric='fft',
+                                 hillclimb_metric='brenner',
+                                 **kwargs)
+    return AutoFocus(metric=metric, **kwargs)
