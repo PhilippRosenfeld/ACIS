@@ -61,8 +61,8 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 
 **AutoExposure**
 - `exposure_min` / `exposure_max` — optional user-defined limits in seconds to narrow the coarse search range. Hardware limits are used as fallback if not set.
-- `target_percentile` — brightness percentile used as the control signal (default: 90). A high percentile focuses on the bright planet rather than the dark background.
-- `target_fraction` — desired brightness as a fraction of the sensor maximum ADU (default: 0.5, i.e. 50% of 65535 for a 16-bit camera).
+- `target_percentile` — brightness percentile used as the control signal (default: 99.99). A high percentile focuses on the bright planet rather than the dark background.
+- `target_fraction` — desired brightness as a fraction of the sensor maximum ADU (default: 0.9, i.e. 90% of 65535 for a 16-bit camera).
 - `measurement_roi_fraction` — fraction of the frame (centered) used when measuring brightness during the search.
 - `max_iterations` — maximum number of fine-search iterations after the coarse search. (default: 10)
 - `search_gain` — camera gain used during autofocus/autoexposure search.
@@ -120,6 +120,7 @@ Parameters are configured via `config/config.yaml` — no command line arguments
 - `metric_test.py`, `metricEval.py`, `simulate_direction.py`, `autofocus_combined_testscript.py` — evaluation and simulation of sharpness metrics and AutoFocus direction-test strategies.
 - `pp_benchmark.py`, `benchmark_ppmethods.py` — timing and quality benchmarking of post-processing methods.
 - `g2v_validation.py` — captures a G2V reference star to validate the color correction model against known photometric ratios.
+- `framecount_comparison.py`, `framecount_evaluate.py` — stack a saved raw sequence at different frame counts and selection fractions, then evaluate the resulting sharpness, background noise and stacking runtime.
 - `plot_runtime_breakdown.py`, `graph.py` — generate the runtime and atmospheric-transmission figures used in the thesis.
 - `star_test.py`, `pipeline_test.py`, `processing_test.py` — manual end-to-end/hardware smoke tests.
 
